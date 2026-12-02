@@ -62,7 +62,7 @@ On Windows the package links `raylib.dll` through `raylibdll.lib`; both are in
 ## Install
 
 ```
-vman install github.com/zikue/valk-raylib
+vman install github.com/0xlorenz/valk-raylib
 ```
 
 ## How the API maps
