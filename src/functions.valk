@@ -79,6 +79,7 @@
 }
 /// Set icon for window (multiple images, RGBA 32bit).
 + fn set_window_icons(images: local &[Image]) {
+    if images.length > i32.$max.to(uint) : panic("set_window_icons: slice length exceeds i32 max")
     SetWindowIcons(images.length > 0 ? images.data : null, images.length.to(i32))
 }
 /// Set title for window.
@@ -544,9 +545,11 @@
     return LoadDirectoryFiles(dir_path.data_cstring)
 }
 /// Load directory filepaths with extension filtering and subdir scan; some filters available: "*.*", "FILES*", "DIRS*".
+///
+/// An empty string matches all entries.
 + fn load_directory_files_ex(base_path: String, filter: String, scan_subdirs: bool) FilePathList {
     @unsafe
-    return LoadDirectoryFilesEx(base_path.data_cstring, filter.data_cstring, scan_subdirs)
+    return LoadDirectoryFilesEx(base_path.data_cstring, filter.bytes > 0 ? filter.data_cstring : null, scan_subdirs)
 }
 /// Unload filepaths.
 + fn unload_directory_files(files: FilePathList) {
@@ -570,14 +573,18 @@
     return GetDirectoryFileCount(dir_path.data_cstring)
 }
 /// Get the file count in a directory with extension filtering and recursive directory scan. Use 'DIR' in the filter string to include directories in the result.
+///
+/// An empty string matches all entries.
 + fn get_directory_file_count_ex(base_path: String, filter: String, scan_subdirs: bool) u32 {
     @unsafe
-    return GetDirectoryFileCountEx(base_path.data_cstring, filter.data_cstring, scan_subdirs)
+    return GetDirectoryFileCountEx(base_path.data_cstring, filter.bytes > 0 ? filter.data_cstring : null, scan_subdirs)
 }
 /// Load automation events list from file, NULL for empty list, capacity = MAX_AUTOMATION_EVENTS.
+///
+/// An empty string creates an empty automation event list.
 + fn load_automation_event_list(file_name: String) AutomationEventList {
     @unsafe
-    return LoadAutomationEventList(file_name.data_cstring)
+    return LoadAutomationEventList(file_name.bytes > 0 ? file_name.data_cstring : null)
 }
 /// Unload automation events list from file.
 + fn unload_automation_event_list(list: AutomationEventList) {
@@ -829,6 +836,7 @@
 }
 /// Draw lines sequence (using gl lines).
 + fn draw_line_strip(points: local &[Vector2], color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_line_strip: slice length exceeds i32 max")
     DrawLineStrip(points.length > 0 ? points.data : null, points.length.to(i32), color)
 }
 /// Draw line segment cubic-bezier in-out interpolation.
@@ -949,10 +957,12 @@
 }
 /// Draw a triangle fan defined by points (first vertex is the center).
 + fn draw_triangle_fan(points: local &[Vector2], color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_triangle_fan: slice length exceeds i32 max")
     DrawTriangleFan(points.length > 0 ? points.data : null, points.length.to(i32), color)
 }
 /// Draw a triangle strip defined by points.
 + fn draw_triangle_strip(points: local &[Vector2], color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_triangle_strip: slice length exceeds i32 max")
     DrawTriangleStrip(points.length > 0 ? points.data : null, points.length.to(i32), color)
 }
 /// Draw a regular polygon (Vector version).
@@ -969,22 +979,27 @@
 }
 /// Draw spline: Linear, minimum 2 points.
 + fn draw_spline_linear(points: local &[Vector2], thick: f32, color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_spline_linear: slice length exceeds i32 max")
     DrawSplineLinear(points.length > 0 ? points.data : null, points.length.to(i32), thick, color)
 }
 /// Draw spline: B-Spline, minimum 4 points.
 + fn draw_spline_basis(points: local &[Vector2], thick: f32, color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_spline_basis: slice length exceeds i32 max")
     DrawSplineBasis(points.length > 0 ? points.data : null, points.length.to(i32), thick, color)
 }
 /// Draw spline: Catmull-Rom, minimum 4 points.
 + fn draw_spline_catmull_rom(points: local &[Vector2], thick: f32, color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_spline_catmull_rom: slice length exceeds i32 max")
     DrawSplineCatmullRom(points.length > 0 ? points.data : null, points.length.to(i32), thick, color)
 }
 /// Draw spline: Quadratic Bezier, minimum 3 points (1 control point): [p1, c2, p3, c4...].
 + fn draw_spline_bezier_quadratic(points: local &[Vector2], thick: f32, color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_spline_bezier_quadratic: slice length exceeds i32 max")
     DrawSplineBezierQuadratic(points.length > 0 ? points.data : null, points.length.to(i32), thick, color)
 }
 /// Draw spline: Cubic Bezier, minimum 4 points (2 control points): [p1, c2, c3, p4, c5, c6...].
 + fn draw_spline_bezier_cubic(points: local &[Vector2], thick: f32, color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_spline_bezier_cubic: slice length exceeds i32 max")
     DrawSplineBezierCubic(points.length > 0 ? points.data : null, points.length.to(i32), thick, color)
 }
 /// Draw spline segment: Linear, 2 points.
@@ -1061,6 +1076,7 @@
 }
 /// Check if point is within a polygon described by array of vertices.
 + fn check_collision_point_poly(point: Vector2, points: local &[Vector2]) bool {
+    if points.length > i32.$max.to(uint) : panic("check_collision_point_poly: slice length exceeds i32 max")
     return CheckCollisionPointPoly(point, points.length > 0 ? points.data : null, points.length.to(i32))
 }
 /// Get collision rectangle for two rectangles collision.
@@ -1306,6 +1322,7 @@
 }
 /// Load font from file with extended parameters, use NULL for codepoints and 0 for codepointCount to load the default character set, font size is provided in pixels height.
 + fn load_font_ex(file_name: String, font_size: i32, codepoints: local &[i32]) Font {
+    if codepoints.length > i32.$max.to(uint) : panic("load_font_ex: slice length exceeds i32 max")
     @unsafe
     return LoadFontEx(file_name.data_cstring, font_size, codepoints.length > 0 ? codepoints.data : null, codepoints.length.to(i32))
 }
@@ -1316,10 +1333,6 @@
 /// Check if a font is valid (font data loaded, WARNING: GPU texture not checked).
 + fn is_font_valid(font: Font) bool {
     return IsFontValid(font)
-}
-/// Unload font chars info data (RAM).
-+ fn unload_font_data(glyphs: local &[GlyphInfo]) {
-    UnloadFontData(glyphs.length > 0 ? glyphs.data : null, glyphs.length.to(i32))
 }
 /// Unload font from GPU memory (VRAM).
 + fn unload_font(font: Font) {
@@ -1355,6 +1368,7 @@
 }
 /// Draw multiple character (codepoint).
 + fn draw_text_codepoints(font: Font, codepoints: local &[i32], position: Vector2, font_size: f32, spacing: f32, tint: Color) {
+    if codepoints.length > i32.$max.to(uint) : panic("draw_text_codepoints: slice length exceeds i32 max")
     DrawTextCodepoints(font, codepoints.length > 0 ? codepoints.data : null, codepoints.length.to(i32), position, font_size, spacing, tint)
 }
 /// Set vertical line spacing when drawing with line-breaks.
@@ -1370,6 +1384,11 @@
 + fn measure_text_ex(font: Font, text: String, font_size: f32, spacing: f32) Vector2 {
     @unsafe
     return MeasureTextEx(font, text.data_cstring, font_size, spacing)
+}
+/// Measure string size for an existing array of codepoints for Font.
++ fn measure_text_codepoints(font: Font, codepoints: local &[i32], font_size: f32, spacing: f32) Vector2 {
+    if codepoints.length > i32.$max.to(uint) : panic("measure_text_codepoints: slice length exceeds i32 max")
+    return MeasureTextCodepoints(font, codepoints.length > 0 ? codepoints.data : null, codepoints.length.to(i32), font_size, spacing)
 }
 /// Get glyph index position in font for a codepoint (unicode character), fallback to '?' if not found.
 + fn get_glyph_index(font: Font, codepoint: i32) i32 {
@@ -1401,6 +1420,7 @@
 }
 /// Draw a triangle strip defined by points.
 + fn draw_triangle_strip_3d(points: local &[Vector3], color: Color) {
+    if points.length > i32.$max.to(uint) : panic("draw_triangle_strip_3d: slice length exceeds i32 max")
     DrawTriangleStrip3D(points.length > 0 ? points.data : null, points.length.to(i32), color)
 }
 /// Draw cube.
@@ -1530,6 +1550,7 @@
 }
 /// Draw multiple mesh instances with material and different transforms.
 + fn draw_mesh_instanced(mesh: Mesh, material: Material, transforms: local &[Matrix]) {
+    if transforms.length > i32.$max.to(uint) : panic("draw_mesh_instanced: slice length exceeds i32 max")
     DrawMeshInstanced(mesh, material, transforms.length > 0 ? transforms.data : null, transforms.length.to(i32))
 }
 /// Compute mesh bounding box limits.
@@ -1609,10 +1630,6 @@
 /// Update model animation pose, blending two animations.
 + fn update_model_animation_ex(model: Model, anim_a: ModelAnimation, frame_a: f32, anim_b: ModelAnimation, frame_b: f32, blend: f32) {
     UpdateModelAnimationEx(model, anim_a, frame_a, anim_b, frame_b, blend)
-}
-/// Unload animation array data.
-+ fn unload_model_animations(animations: local &[ModelAnimation]) {
-    UnloadModelAnimations(animations.length > 0 ? animations.data : null, animations.length.to(i32))
 }
 /// Check model animation skeleton match.
 + fn is_model_animation_valid(model: Model, anim: ModelAnimation) bool {

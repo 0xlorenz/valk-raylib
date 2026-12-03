@@ -3,7 +3,8 @@
 [raylib](https://www.raylib.com) for [Valk](https://valk-lang.dev): windows, input, 2D and 3D
 drawing, textures, fonts, models, shaders and audio.
 
-The whole raylib 6.0 API is bound, plus helpers for vectors, matrices, meshes and shaders.
+The whole raylib 6.0 API is bound, plus safe ergonomic and zero-copy / buffer-reusing helpers
+for math, meshes, shaders, materials, in-memory assets, textures, audio and directory lists.
 
 ```rust
 use raylib
@@ -78,58 +79,115 @@ vman install github.com/0xlorenz/valk-raylib
   just `raylib.is_key_down(.w)`. Other enums: `MouseButton`, `GamepadButton`, `GamepadAxis`,
   `MouseCursor`, `CameraMode`, `CameraProjection`, `BlendMode`, `PixelFormat`, `TextureFilter`,
   `TextureWrap`, `MaterialMapIndex`, `ShaderLocationIndex`, `ShaderUniformDataType`,
-  `TraceLogLevel`, ... Flags that are combined keep their C names:
+  `FontType`, `TraceLogLevel`, ... Flags that are combined keep their C names:
   `raylib.set_config_flags(raylib.FLAG_MSAA_4X_HINT | raylib.FLAG_VSYNC_HINT)`.
 - **Colors** are values: `raylib.RED`, `raylib.RAYWHITE`, or `raylib.Color.rgb(20, 30, 40)` /
-  `raylib.Color.rgba(...)`.
+  `raylib.Color.rgba(...)`, with methods `alpha`, `equals`, `lerp`, `tint`, `to_hsv`.
 - **Functions that change a struct in place** are methods of it: `ImageFlipVertical(&image)`
   is `image.flip_vertical()`, `ImageDrawRectangle(&image, ...)` is `image.draw_rectangle(...)`,
+  `ImageKernelConvolution(&image, kernel)` is `image.kernel_convolution(kernel)`,
   `UpdateCamera(&camera, mode)` is `camera.update(.first_person)`, `UploadMesh(&mesh, false)` is
   `mesh.upload(false)`, `SetMaterialTexture(&material, ...)` is `material.set_texture(...)`.
-- **Arrays and their count** are one view: `raylib.draw_line_strip(points, raylib.RED)`
-  takes an `Array[raylib.Vector2]`, and so does every function that takes a pointer and a count.
+- **Arrays and their count** are one slice view (`local &[T]`): `raylib.draw_line_strip(points, raylib.RED)`
+  accepts any `local &[raylib.Vector2]` view (including `Array[raylib.Vector2]`, fixed arrays,
+  and sub-slices), and every slice-taking wrapper validates lengths against raylib's 32-bit limits.
 
-## Helpers
+## Helpers: Ergonomic & High-Performance APIs
 
-- **Math.** raymath's functions are methods of the vectors and matrices: `+` and `-`,
-  `scale`, `dot`, `cross`, `length`, `distance`, `normalize`, `lerp`, `transform`,
-  `rotate_by_axis_angle`, and `Matrix.identity/translate/scaling/rotate_x/rotate_y/rotate_z`
-  with `multiply`.
-- **`MeshBuilder`** collects vertices in Valk arrays and builds a `Mesh` from them:
+Hot-path operations provide both a simple allocating API and a zero-copy / buffer-reusing
+counterpart (`*_in`, `*_into`, dirty-rect and in-place GPU updates):
 
-  ```rust
-  let builder = raylib.MeshBuilder{}
-  let a = builder.vertex(.{ x: 0 }, .{ x: 0, y: 0 }, .{ y: 1 }, raylib.WHITE)
-  let b = builder.vertex(.{ z: 1 }, .{ x: 0, y: 1 }, .{ y: 1 }, raylib.WHITE)
-  let c = builder.vertex(.{ x: 1 }, .{ x: 1, y: 0 }, .{ y: 1 }, raylib.WHITE)
-  builder.triangle(a, b, c)            // or leave out the indices: every 3 vertices
-  let model = raylib.load_model_from_mesh(builder.build())
-  ```
+- **Math (`src/math.valk`).**
+  - `Vector2` and `Vector3`: `+`, `-`, `scale`, `multiply`, `negate`, `dot`, `cross`, `length`,
+    `length_sqr`, `distance`, `distance_sqr`, `normalize`, `lerp`, `clamp`, `reflect`, `min`,
+    `max`, `move_towards`, `angle`, `almost_equals`, `rotate`, `transform`,
+    `rotate_by_axis_angle`, `rotate_by_quaternion`.
+  - `Quaternion` (`Vector4`): `identity`, `from_axis_angle`, `from_euler`, `to_euler`,
+    `to_matrix`, `from_matrix`, `multiply`, `normalize`, `invert`, `lerp`, `nlerp`, `slerp`,
+    `rotate_vector3`, `dot`, `length`, `length_sqr`, `almost_equals`.
+  - `Matrix`: `identity`, `translate`, `scaling`, `rotate`, `rotate_x`, `rotate_y`, `rotate_z`,
+    `multiply`, `transpose`, `determinant`, `invert`, `look_at`, `perspective`, `ortho`.
+  - `Rectangle`: `contains`, `overlaps`, `intersection`, `center`, `size`, `position`.
 
-  `MeshBuilder{ normals: false }` leaves out the normals, for shaders that do not use
-  them, and `build(true, false, false)` (upload, dynamic, keep_data) frees raylib's CPU copy
-  of the vertices once they are on the GPU. Both save memory when there are many meshes, like
-  the chunks of a voxel world.
+- **Meshes (`src/mesh.valk`).**
+  - **`MeshBuilder`** collects vertices in reusable arrays (`reserve`, `vertex`, `triangle`,
+    `quad`, `clear`, `build`) with optional `normals`, `texcoords`, and `colors` flags and
+    `keep_data: false` to free CPU copies after GPU upload:
 
-- **Shaders:** `shader.location("name")`, `shader.set_float/set_int/set_vec2/set_vec3/set_vec4/
-  set_color/set_matrix(location, value)` and `shader.set_location(.matrix_model, location)`.
-- **Models:** `model.set_texture(texture)`, `model.set_shader(shader)`, `model.mesh(i)`,
-  `model.mesh_total`, `model.material_total`.
-- `raylib.load_image_colors(image)` returns the pixels as an `Array[Color]`,
-  `raylib.update_texture(texture, pixels)` replaces them, and
-  `raylib.check_collision_lines(...)` returns the crossing point or `null`.
+    ```rust
+    let builder = raylib.MeshBuilder{ normals: false }
+    builder.reserve(4, 6)
+    let a = builder.vertex(.{ x: 0 }, .{ x: 0, y: 0 }, .{ y: 1 }, raylib.WHITE)
+    let b = builder.vertex(.{ z: 1 }, .{ x: 0, y: 1 }, .{ y: 1 }, raylib.WHITE)
+    let c = builder.vertex(.{ x: 1, z: 1 }, .{ x: 1, y: 1 }, .{ y: 1 }, raylib.WHITE)
+    let d = builder.vertex(.{ x: 1 }, .{ x: 1, y: 0 }, .{ y: 1 }, raylib.WHITE)
+    builder.quad(a, b, c, d)
+    let model = raylib.load_model_from_mesh(builder.build(true, false, false))
+    ```
+
+  - **`mesh_from_slices(positions, texcoords, normals, colors, indices, upload, dynamic, keep_data)`**
+    builds a `Mesh` directly from slices with no intermediate builder arrays.
+  - **In-place GPU buffer updates (`UpdateMeshBuffer`)**: `mesh.update_vertices`,
+    `mesh.update_texcoords`, `mesh.update_normals`, `mesh.update_colors`, `mesh.update_indices`
+    (all bounds-checked against vertex/triangle capacity and VBO allocation).
+
+- **Pixels & Textures (`src/helpers.valk`).**
+  - Ergonomic: `load_image_colors(image)`, `load_image_palette(image, max_palette_size)`,
+    `update_texture(texture, pixels)`.
+  - Zero-copy / buffer-reusing: `load_image_colors_in(image, out)` (direct `mem.copy_bytes`
+    fast path for RGBA images with zero allocations), `load_image_palette_in(image, out)`,
+    dirty-rect `update_texture_rec(texture, rec, pixels)`, and format-general
+    `update_texture_bytes` / `update_texture_rec_bytes`.
+
+- **In-Memory Assets & Owned Handles (`src/assets.valk`).**
+  - Memory loaders: `load_image_from_memory`, `load_image_anim`, `load_image_anim_from_memory`,
+    `load_font_size`, `load_font_from_memory`, `load_wave_from_memory`,
+    `load_music_stream_from_memory`.
+  - Image export: `export_image_to_memory(image, file_type)` plus buffer-reusing
+    `export_image_to_memory_into(image, file_type, byte_buffer)` and
+    `export_image_to_memory_in(image, file_type, slice)`.
+  - Safe owned handles (bounds-checked `.get(i)`, `.length`, `.is_valid`, idempotent `.unload()`):
+    `FontGlyphs` (`load_font_data`), `ModelAnimations` (`load_model_animations`), and
+    `MaterialList` (`load_materials`).
+
+- **Shaders (`src/helpers.valk`).**
+  - `shader.location("name")`, `shader.attrib_location("name")`, `shader.get_location(index)`,
+    `shader.set_location(index, loc)`.
+  - Scalars & samplers: `set_float`, `set_int`, `set_uint`, `set_vec2`, `set_vec3`, `set_vec4`,
+    `set_color`, `set_matrix`, `set_texture`.
+  - Uniform arrays (`SetShaderValueV`): `set_floats`, `set_ints`, `set_uints`, `set_vec2s`,
+    `set_vec3s`, `set_vec4s`, `set_colors`.
+
+- **Models & Materials (`src/helpers.valk`).**
+  - `material.map(map)`, `material.set_color(map, color)`, `material.set_value(map, value)`.
+  - `model.mesh_total`, `model.material_total`, `model.mesh(i)`, `model.material(i)`,
+    `model.set_texture(texture, map, material)`, `model.set_shader(shader, material)`,
+    `model.set_material_color(color, map, material)`, `model.set_material_value(value, map, material)`.
+
+- **Audio (`src/audio.valk`).**
+  - Wave sample extraction: `load_wave_samples(wave)` and zero-allocation
+    `load_wave_samples_in(wave, out)` (direct copy fast path for 32-bit float waves).
+  - Format- and frame-alignment-validated stream & sound updates:
+    `update_audio_stream_f32`, `update_audio_stream_i16`, `update_audio_stream_bytes`,
+    `update_sound`, `update_sound_f32`, `update_sound_i16`, `update_sound_bytes`.
+
+- **Lists & Collisions (`src/helpers.valk`).**
+  - `FilePathList`: `.length`, `.get(i)`, `.to_array()`, and reusable `.read_into(out)`.
+  - `AutomationEventList`: `load_automation_event_list("")` for an empty list, `.set_active()`,
+    `clear_automation_event_list()`, `.length`, `.get(i)`, `.to_array()`, `.read_into(out)`.
+  - `check_collision_lines(...)` returns `?Vector2`.
 
 Things raylib unloads stay yours to unload, exactly once: `unload_texture`, `unload_model`
-(which frees its meshes and materials too), `unload_image`, `unload_shader`, ...
+(which frees its meshes and materials too), `unload_image`, `unload_shader`, and `.unload()`
+on owned handles (`FontGlyphs`, `ModelAnimations`, `MaterialList`).
 
 ## Not bound
 
 - Callbacks (`SetTraceLogCallback`, the file and audio callbacks) and C varargs (`TraceLog`,
   `TextFormat`). Use `raylib.set_trace_log_level(.warning)` to quiet raylib's log.
 - raylib's text and codepoint helpers (`Text*`, `LoadUTF8`, ...): Valk's `String` does all of it.
-- Functions that return memory the caller has to free, except `load_image_colors`, and the
-  ones that take untyped data (`SetShaderValue` is covered by the shader helpers). They are all
-  declared as externs in `src/extern.valk`, so a wrapper is a few lines when one is needed.
+- Raw `extern` declarations in `src/extern.valk` are package-private so callers stay on safe,
+  bounds-checked Valk APIs; open an issue or PR if a raylib function needs a safe wrapper.
 
 ## Development
 
@@ -137,6 +195,7 @@ Things raylib unloads stay yours to unload, exactly once: `unload_texture`, `unl
 make test                                  # needs no window
 make test-window                           # also draws into a hidden window
 make test RAYLIB_LIB=~/raylib-6.0_linux_amd64/lib
+make lint
 make example
 make generate                              # rewrite the generated files, see below
 make docs

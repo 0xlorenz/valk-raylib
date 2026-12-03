@@ -1,5 +1,6 @@
 use raylib
 use valk.core
+use valk.fs
 
 // Needs a display: runs when VALK_RAYLIB_WINDOW=yes (`make test-window`)
 
@@ -12,6 +13,20 @@ uniform float brightness;
 out vec4 finalColor;
 void main() {
     finalColor = texture(texture0, fragTexCoord) * colDiffuse * fragColor * vec4(vec3(brightness), 1.0);
+}
+")
+
+value ARRAY_SHADER ("#version 330
+in vec2 fragTexCoord;
+in vec4 fragColor;
+uniform sampler2D texture0;
+uniform float weights[2];
+uniform vec4 palette[2];
+uniform int pick;
+out vec4 finalColor;
+void main() {
+    vec4 c = palette[pick] * (weights[0] + weights[1]);
+    finalColor = vec4(c.rgb, 1.0);
 }
 ")
 
@@ -55,8 +70,7 @@ test "Window: draws into a render texture" {
     let b = builder.vertex(.{ x: 1, y: -1 }, .{ x: 1, y: 0 }, n, raylib.WHITE)
     let c = builder.vertex(.{ x: 1, y: 1 }, .{ x: 1, y: 1 }, n, raylib.WHITE)
     let d = builder.vertex(.{ x: -1, y: 1 }, .{ x: 0, y: 1 }, n, raylib.WHITE)
-    builder.triangle(a, b, c)
-    builder.triangle(a, c, d)
+    builder.quad(a, b, c, d)
     let model = raylib.load_model_from_mesh(builder.build())
     assert(model.mesh_total == 1 && model.material_total == 1)
     assert(model.mesh(0).vertex_count == 4)
@@ -65,6 +79,12 @@ test "Window: draws into a render texture" {
     let texture = raylib.load_texture_from_image(green)
     raylib.unload_image(green)
     model.set_texture(texture)
+
+    // Material inspection & mutation helpers
+    model.set_material_value(0.75, .roughness)
+    assert(model.material(0).map(.roughness).value == 0.75)
+    model.set_material_color(raylib.WHITE, .albedo)
+    assert(model.material(0).map(.albedo).color.equals(raylib.WHITE))
 
     let camera = raylib.Camera3D{
         position: .{ x: 0, y: 0, z: 3 }
@@ -85,6 +105,8 @@ test "Window: draws into a render texture" {
     assert(raylib.is_shader_valid(shader))
     let location = shader.location("brightness")
     assert(location >= 0)
+    assert(shader.attrib_location("vertexPosition") >= 0)
+    assert(shader.get_location(.matrix_mvp) >= 0)
     shader.set_float(location, 0.5)
     model.set_shader(shader)
     raylib.begin_texture_mode(target)
@@ -95,7 +117,36 @@ test "Window: draws into a render texture" {
     raylib.end_texture_mode()
     assert(same(pixel(target, 32, 32), raylib.Color.rgb(0, 127, 0)))
 
-    // Pixels replaced from valk
+    // Uniform arrays (SetShaderValueV) via set_floats / set_colors / set_int
+    let arr_shader = raylib.load_shader_from_memory("", ARRAY_SHADER)
+    assert(raylib.is_shader_valid(arr_shader))
+    let loc_weights = arr_shader.location("weights")
+    let loc_palette = arr_shader.location("palette")
+    let loc_pick = arr_shader.location("pick")
+    assert(loc_weights >= 0 && loc_palette >= 0 && loc_pick >= 0)
+    arr_shader.set_floats(loc_weights, Array[f32]{ 0.25, 0.25 })
+    arr_shader.set_colors(loc_palette, Array[raylib.Color]{ raylib.Color.rgb(255, 0, 0), raylib.Color.rgb(0, 0, 255) })
+    arr_shader.set_int(loc_pick, 1)
+    // Exercise the remaining typed uniform array and sampler setters
+    arr_shader.set_uint(-1, 1)
+    arr_shader.set_ints(-1, Array[i32]{ 1, 2 })
+    arr_shader.set_uints(-1, Array[u32]{ 1, 2 })
+    arr_shader.set_vec2s(-1, Array[raylib.Vector2]{ .{ x: 1, y: 2 } })
+    arr_shader.set_vec3s(-1, Array[raylib.Vector3]{ .{ x: 1, y: 2, z: 3 } })
+    arr_shader.set_vec4s(-1, Array[raylib.Vector4]{ .{ x: 1, y: 2, z: 3, w: 4 } })
+    arr_shader.set_texture(arr_shader.location("texture0"), texture)
+    model.set_shader(arr_shader)
+    raylib.begin_texture_mode(target)
+    raylib.clear_background(raylib.BLACK)
+    raylib.begin_mode_3d(camera)
+    raylib.draw_model(model, .{}, 1, raylib.WHITE)
+    raylib.end_mode_3d()
+    raylib.end_texture_mode()
+    assert(same(pixel(target, 32, 32), raylib.Color.rgb(0, 0, 127)))
+    model.set_shader(shader)
+    raylib.unload_shader(arr_shader)
+
+    // Pixels replaced from valk (full update, dirty-rect update, and raw bytes update)
     let pixels = Array[raylib.Color]{}
     each 0 .. 4 as _ : pixels.append(raylib.Color.rgb(255, 255, 0))
     raylib.update_texture(texture, pixels)
@@ -107,6 +158,67 @@ test "Window: draws into a render texture" {
     raylib.end_texture_mode()
     assert(same(pixel(target, 32, 32), raylib.Color.rgb(255, 255, 0)))
 
+    // Dirty-rect update via update_texture_rec & update_texture_rec_bytes
+    let tex4_img = raylib.gen_image_color(4, 4, raylib.Color.rgb(0, 0, 255))
+    let tex4 = raylib.load_texture_from_image(tex4_img)
+    raylib.unload_image(tex4_img)
+    let patch = Array[raylib.Color]{ raylib.Color.rgb(255, 0, 0) x 4 }
+    raylib.update_texture_rec(tex4, .{ x: 0, y: 0, width: 2, height: 2 }, patch)
+    let readback = raylib.load_image_from_texture(tex4)
+    assert(raylib.get_image_color(readback, 0, 0).equals(raylib.Color.rgb(255, 0, 0)))
+    assert(raylib.get_image_color(readback, 3, 3).equals(raylib.Color.rgb(0, 0, 255)))
+    raylib.unload_image(readback)
+
+    let raw_patch = Array[u8]{ 0, 255, 0, 255 }
+    raylib.update_texture_rec_bytes(tex4, .{ x: 3, y: 3, width: 1, height: 1 }, raw_patch)
+    let readback2 = raylib.load_image_from_texture(tex4)
+    assert(raylib.get_image_color(readback2, 3, 3).equals(raylib.Color.rgb(0, 255, 0)))
+    raylib.unload_image(readback2)
+    raylib.unload_texture(tex4)
+
+    // Non-RGBA raw bytes update (grayscale)
+    let gray_img = raylib.gen_image_color(2, 2, raylib.BLACK)
+    gray_img.convert_format(.uncompressed_grayscale)
+    let gray_tex = raylib.load_texture_from_image(gray_img)
+    raylib.unload_image(gray_img)
+    raylib.update_texture_bytes(gray_tex, Array[u8]{ 200, 200, 200, 200 })
+    raylib.unload_texture(gray_tex)
+
+    // Dynamic mesh created via mesh_from_slices and updated in place on GPU via UpdateMeshBuffer
+    let dyn_pos = Array[raylib.Vector3]{
+        .{ x: -1, y: -1 }, .{ x: 1, y: -1 }, .{ x: 1, y: 1 }, .{ x: -1, y: 1 }
+    }
+    let dyn_uv = Array[raylib.Vector2]{
+        .{ x: 0, y: 0 }, .{ x: 1, y: 0 }, .{ x: 1, y: 1 }, .{ x: 0, y: 1 }
+    }
+    let dyn_norm = Array[raylib.Vector3]{ n, n, n, n }
+    let dyn_col = Array[raylib.Color]{ raylib.Color.rgb(0, 255, 255) x 4 }
+    let dyn_idx = Array[u16]{ 0, 1, 2, 0, 2, 3 }
+    let dyn_mesh = raylib.mesh_from_slices(dyn_pos, dyn_uv, dyn_norm, dyn_col, dyn_idx, true, true, true)
+    let plain = raylib.load_material_default()
+    raylib.begin_texture_mode(target)
+    raylib.clear_background(raylib.BLACK)
+    raylib.begin_mode_3d(camera)
+    raylib.draw_mesh(dyn_mesh, plain, raylib.Matrix.identity())
+    raylib.end_mode_3d()
+    raylib.end_texture_mode()
+    assert(same(pixel(target, 32, 32), raylib.Color.rgb(0, 255, 255)))
+
+    // Update colors in place on the GPU and re-render
+    dyn_mesh.update_colors(Array[raylib.Color]{ raylib.Color.rgb(255, 128, 0) x 4 })
+    dyn_mesh.update_vertices(dyn_pos)
+    dyn_mesh.update_texcoords(dyn_uv)
+    dyn_mesh.update_normals(dyn_norm)
+    dyn_mesh.update_indices(dyn_idx)
+    raylib.begin_texture_mode(target)
+    raylib.clear_background(raylib.BLACK)
+    raylib.begin_mode_3d(camera)
+    raylib.draw_mesh(dyn_mesh, plain, raylib.Matrix.identity())
+    raylib.end_mode_3d()
+    raylib.end_texture_mode()
+    assert(same(pixel(target, 32, 32), raylib.Color.rgb(255, 128, 0)))
+    raylib.unload_mesh(dyn_mesh)
+
     // A mesh without its CPU copy still draws
     let flat = raylib.MeshBuilder{ normals: false }
     let fa = flat.vertex(.{ x: -1, y: -1 }, .{}, .{}, raylib.Color.rgb(255, 0, 255))
@@ -115,7 +227,6 @@ test "Window: draws into a render texture" {
     flat.triangle(fa, fb, fc)
     let light = flat.build(true, false, false)
     assert(!isset(light.vertices) && !isset(light.colors) && !isset(light.indices))
-    let plain = raylib.load_material_default()
     raylib.begin_texture_mode(target)
     raylib.clear_background(raylib.BLACK)
     raylib.begin_mode_3d(camera)
@@ -124,6 +235,25 @@ test "Window: draws into a render texture" {
     raylib.end_texture_mode()
     assert(same(pixel(target, 32, 32), raylib.Color.rgb(255, 0, 255)))
     raylib.unload_mesh(light)
+
+    // MaterialList loaded from a real .mtl file
+    let mtl_path = "/tmp/valk_raylib_test_mat.mtl"
+    fs.write(mtl_path, "newmtl TestMat\nKd 0.5 0.25 0.75\n") ! assert(false)
+    let mats = raylib.load_materials(mtl_path)
+    fs.delete_file(mtl_path) ! {}
+    assert(mats.is_valid && mats.length == 1)
+    mats.set_color(0, raylib.Color.rgb(12, 34, 56), .albedo)
+    mats.set_value(0, 0.5, .metalness)
+    let mat0 = mats.get(0)
+    assert(mat0.map(.albedo).color.equals(raylib.Color.rgb(12, 34, 56)))
+    assert(mat0.map(.metalness).value == 0.5)
+    mats.unload()
+    assert(!mats.is_valid && mats.length == 0)
+
+    // Font codepoint measurement
+    let font = raylib.get_font_default()
+    let sz = raylib.measure_text_codepoints(font, Array[i32]{ 72, 105 }, 20, 2)
+    assert(sz.x > 0 && sz.y > 0)
 
     // The ray under the middle of the screen points at the camera target
     let ray = raylib.get_screen_to_world_ray_ex(.{ x: 32, y: 32 }, camera, 64, 64)

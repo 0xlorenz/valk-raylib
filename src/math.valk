@@ -1,7 +1,27 @@
-// Vector and matrix math. raymath is inline C that libraylib does not export,
-// so these follow its formulas in valk.
+// Vector, quaternion, matrix, rectangle and color math.
+// raymath is inline C that libraylib does not export, so these follow its formulas in valk.
 
 use valk.math
+
+fn f32_min(a: f32, b: f32) f32 {
+    return a < b ? a : b
+}
+
+fn f32_max(a: f32, b: f32) f32 {
+    return a > b ? a : b
+}
+
+fn f32_clamp(v: f32, lo: f32, hi: f32) f32 {
+    if v < lo : return lo
+    if v > hi : return hi
+    return v
+}
+
+fn f32_almost_equals(a: f32, b: f32, epsilon: f32) bool {
+    let diff = math.abs((a - b).to(f64))
+    let scale = f32_max(1.0, f32_max(math.abs(a.to(f64)).to(f32), math.abs(b.to(f64)).to(f32)))
+    return diff <= epsilon.to(f64) * scale.to(f64)
+}
 
 extend Vector2 {
     /// Adds the components: `a + b`.
@@ -40,6 +60,10 @@ extend Vector2 {
     + fn distance(other: Vector2) f32 {
         return (this - other).length()
     }
+    /// The squared distance between two points, cheaper when only comparing distances.
+    + fn distance_sqr(other: Vector2) f32 {
+        return (this - other).length_sqr()
+    }
     /// The vector with length 1 in the same direction; a zero vector stays zero.
     + fn normalize() Vector2 {
         let length = this.length()
@@ -55,6 +79,53 @@ extend Vector2 {
         let c = math.cos(angle).to(f32)
         let s = math.sin(angle).to(f32)
         return Vector2{ x: this.x * c - this.y * s, y: this.x * s + this.y * c }
+    }
+    /// Clamps each component between `min` and `max`.
+    + fn clamp(min: Vector2, max: Vector2) Vector2 {
+        return Vector2{
+            x: f32_clamp(this.x, min.x, max.x)
+            y: f32_clamp(this.y, min.y, max.y)
+        }
+    }
+    /// Reflects this vector across a unit `normal`.
+    + fn reflect(normal: Vector2) Vector2 {
+        let d = this.dot(normal)
+        return Vector2{
+            x: this.x - 2 * normal.x * d
+            y: this.y - 2 * normal.y * d
+        }
+    }
+    /// Component-wise minimum of two vectors.
+    + fn min(other: Vector2) Vector2 {
+        return Vector2{ x: f32_min(this.x, other.x), y: f32_min(this.y, other.y) }
+    }
+    /// Component-wise maximum of two vectors.
+    + fn max(other: Vector2) Vector2 {
+        return Vector2{ x: f32_max(this.x, other.x), y: f32_max(this.y, other.y) }
+    }
+    /// Moves this point towards `target` by at most `max_distance`.
+    + fn move_towards(target: Vector2, max_distance: f32) Vector2 {
+        let dx = target.x - this.x
+        let dy = target.y - this.y
+        let dist_sqr = dx * dx + dy * dy
+        if dist_sqr == 0 || (max_distance >= 0 && dist_sqr <= max_distance * max_distance) {
+            return target
+        }
+        let dist = math.sqrt(dist_sqr).to(f32)
+        return Vector2{
+            x: this.x + dx / dist * max_distance
+            y: this.y + dy / dist * max_distance
+        }
+    }
+    /// Signed angle in radians from this vector to `other`.
+    + fn angle(other: Vector2) f32 {
+        let dot = this.x * other.x + this.y * other.y
+        let det = this.x * other.y - this.y * other.x
+        return math.atan2(det, dot).to(f32)
+    }
+    /// True when both components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Vector2, epsilon: f32 (0.000001)) bool {
+        return f32_almost_equals(this.x, other.x, epsilon) && f32_almost_equals(this.y, other.y, epsilon)
     }
 }
 
@@ -103,6 +174,10 @@ extend Vector3 {
     + fn distance(other: Vector3) f32 {
         return (this - other).length()
     }
+    /// The squared distance between two points, cheaper when only comparing distances.
+    + fn distance_sqr(other: Vector3) f32 {
+        return (this - other).length_sqr()
+    }
     /// The vector with length 1 in the same direction; a zero vector stays zero.
     + fn normalize() Vector3 {
         let length = this.length()
@@ -117,6 +192,60 @@ extend Vector3 {
             z: this.z + amount * (to.z - this.z)
         }
     }
+    /// Clamps each component between `min` and `max`.
+    + fn clamp(min: Vector3, max: Vector3) Vector3 {
+        return Vector3{
+            x: f32_clamp(this.x, min.x, max.x)
+            y: f32_clamp(this.y, min.y, max.y)
+            z: f32_clamp(this.z, min.z, max.z)
+        }
+    }
+    /// Reflects this vector across a unit `normal`.
+    + fn reflect(normal: Vector3) Vector3 {
+        let d = this.dot(normal)
+        return Vector3{
+            x: this.x - 2 * normal.x * d
+            y: this.y - 2 * normal.y * d
+            z: this.z - 2 * normal.z * d
+        }
+    }
+    /// Component-wise minimum of two vectors.
+    + fn min(other: Vector3) Vector3 {
+        return Vector3{ x: f32_min(this.x, other.x), y: f32_min(this.y, other.y), z: f32_min(this.z, other.z) }
+    }
+    /// Component-wise maximum of two vectors.
+    + fn max(other: Vector3) Vector3 {
+        return Vector3{ x: f32_max(this.x, other.x), y: f32_max(this.y, other.y), z: f32_max(this.z, other.z) }
+    }
+    /// Moves this point towards `target` by at most `max_distance`.
+    + fn move_towards(target: Vector3, max_distance: f32) Vector3 {
+        let dx = target.x - this.x
+        let dy = target.y - this.y
+        let dz = target.z - this.z
+        let dist_sqr = dx * dx + dy * dy + dz * dz
+        if dist_sqr == 0 || (max_distance >= 0 && dist_sqr <= max_distance * max_distance) {
+            return target
+        }
+        let dist = math.sqrt(dist_sqr).to(f32)
+        return Vector3{
+            x: this.x + dx / dist * max_distance
+            y: this.y + dy / dist * max_distance
+            z: this.z + dz / dist * max_distance
+        }
+    }
+    /// Unsigned angle in radians between this vector and `other` (in `[0, PI]`).
+    + fn angle(other: Vector3) f32 {
+        let cross = this.cross(other)
+        let len = cross.length()
+        let dot = this.dot(other)
+        return math.atan2(len, dot).to(f32)
+    }
+    /// True when all components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Vector3, epsilon: f32 (0.000001)) bool {
+        return f32_almost_equals(this.x, other.x, epsilon) &&
+            f32_almost_equals(this.y, other.y, epsilon) &&
+            f32_almost_equals(this.z, other.z, epsilon)
+    }
     /// The point moved by a transform matrix.
     + fn transform(mat: Matrix) Vector3 {
         return Vector3{
@@ -126,12 +255,18 @@ extend Vector3 {
         }
     }
     /// The vector rotated `angle` radians around `axis` (Rodrigues' formula).
+    /// Returns this vector unchanged if `axis` is zero.
     + fn rotate_by_axis_angle(axis: Vector3, angle: f32) Vector3 {
         let v = this[0]
+        if axis.length_sqr() == 0 : return v
         let k = axis.normalize()
         let c = math.cos(angle).to(f32)
         let s = math.sin(angle).to(f32)
         return v.scale(c) + k.cross(v).scale(s) + k.scale(k.dot(v) * (1 - c))
+    }
+    /// The vector rotated by unit quaternion `q`.
+    + fn rotate_by_quaternion(q: Quaternion) Vector3 {
+        return q.rotate_vector3(this[0])
     }
 }
 
@@ -148,6 +283,243 @@ extend Vector4 {
     + fn scale(factor: f32) Vector4 {
         return Vector4{ x: this.x * factor, y: this.y * factor, z: this.z * factor, w: this.w * factor }
     }
+    /// The dot product.
+    + fn dot(other: Vector4) f32 {
+        return this.x * other.x + this.y * other.y + this.z * other.z + this.w * other.w
+    }
+    /// The squared length.
+    + fn length_sqr() f32 {
+        return this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w
+    }
+    /// The length.
+    + fn length() f32 {
+        return math.sqrt(this.length_sqr()).to(f32)
+    }
+    /// Normalizes the vector or quaternion; a zero vector stays zero.
+    + fn normalize() Vector4 {
+        let length = this.length()
+        if length == 0 : return this[0]
+        return this.scale(1 / length)
+    }
+    /// Linearly interpolates towards `to` by `amount`.
+    + fn lerp(to: Vector4, amount: f32) Vector4 {
+        return Vector4{
+            x: this.x + amount * (to.x - this.x)
+            y: this.y + amount * (to.y - this.y)
+            z: this.z + amount * (to.z - this.z)
+            w: this.w + amount * (to.w - this.w)
+        }
+    }
+    /// True when all components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Vector4, epsilon: f32 (0.000001)) bool {
+        return f32_almost_equals(this.x, other.x, epsilon) &&
+            f32_almost_equals(this.y, other.y, epsilon) &&
+            f32_almost_equals(this.z, other.z, epsilon) &&
+            f32_almost_equals(this.w, other.w, epsilon)
+    }
+
+    // Quaternion operations (Quaternion is an alias for Vector4)
+
+    /// The identity rotation quaternion `(0, 0, 0, 1)`.
+    + static fn identity() Quaternion {
+        return Quaternion{ x: 0, y: 0, z: 0, w: 1 }
+    }
+    /// Builds a unit rotation quaternion for `angle` radians around `axis`.
+    /// Returns the identity quaternion if `axis` is zero.
+    + static fn from_axis_angle(axis: Vector3, angle: f32) Quaternion {
+        let len = axis.length()
+        if len == 0 : return Quaternion.identity()
+        let half = angle * 0.5
+        let inv = 1 / len
+        let s = math.sin(half).to(f32)
+        let c = math.cos(half).to(f32)
+        return Quaternion{
+            x: axis.x * inv * s
+            y: axis.y * inv * s
+            z: axis.z * inv * s
+            w: c
+        }.normalize()
+    }
+    /// Builds a quaternion from Euler angles in radians (ZYX rotation order, matching raymath).
+    + static fn from_euler(pitch: f32, yaw: f32, roll: f32) Quaternion {
+        let x0 = math.cos(pitch * 0.5).to(f32)
+        let x1 = math.sin(pitch * 0.5).to(f32)
+        let y0 = math.cos(yaw * 0.5).to(f32)
+        let y1 = math.sin(yaw * 0.5).to(f32)
+        let z0 = math.cos(roll * 0.5).to(f32)
+        let z1 = math.sin(roll * 0.5).to(f32)
+        return Quaternion{
+            x: x1 * y0 * z0 - x0 * y1 * z1
+            y: x0 * y1 * z0 + x1 * y0 * z1
+            z: x0 * y0 * z1 - x1 * y1 * z0
+            w: x0 * y0 * z0 + x1 * y1 * z1
+        }
+    }
+    /// Extracts Euler angles `(roll, pitch, yaw)` in radians (matching raymath's `QuaternionToEuler`).
+    + fn to_euler() Vector3 {
+        let x0 = 2 * (this.w * this.x + this.y * this.z)
+        let x1 = 1 - 2 * (this.x * this.x + this.y * this.y)
+        let roll = math.atan2(x0, x1).to(f32)
+
+        let y0 = f32_clamp(2 * (this.w * this.y - this.z * this.x), -1.0, 1.0)
+        let pitch = math.asin(y0).to(f32)
+
+        let z0 = 2 * (this.w * this.z + this.x * this.y)
+        let z1 = 1 - 2 * (this.y * this.y + this.z * this.z)
+        let yaw = math.atan2(z0, z1).to(f32)
+
+        return Vector3{ x: roll, y: pitch, z: yaw }
+    }
+    /// Converts this quaternion to a 4x4 rotation matrix.
+    + fn to_matrix() Matrix {
+        let a2 = this.x * this.x
+        let b2 = this.y * this.y
+        let c2 = this.z * this.z
+        let ac = this.x * this.z
+        let ab = this.x * this.y
+        let bc = this.y * this.z
+        let ad = this.w * this.x
+        let bd = this.w * this.y
+        let cd = this.w * this.z
+        return Matrix{
+            m0: 1 - 2 * (b2 + c2), m1: 2 * (ab + cd), m2: 2 * (ac - bd), m3: 0
+            m4: 2 * (ab - cd), m5: 1 - 2 * (a2 + c2), m6: 2 * (bc + ad), m7: 0
+            m8: 2 * (ac + bd), m9: 2 * (bc - ad), m10: 1 - 2 * (a2 + b2), m11: 0
+            m12: 0, m13: 0, m14: 0, m15: 1
+        }
+    }
+    /// Extracts a rotation quaternion from a rotation matrix.
+    + static fn from_matrix(mat: Matrix) Quaternion {
+        let w2 = mat.m0 + mat.m5 + mat.m10
+        let x2 = mat.m0 - mat.m5 - mat.m10
+        let y2 = mat.m5 - mat.m0 - mat.m10
+        let z2 = mat.m10 - mat.m0 - mat.m5
+
+        let biggest_index = 0
+        let biggest_sq = w2
+        if x2 > biggest_sq {
+            biggest_sq = x2
+            biggest_index = 1
+        }
+        if y2 > biggest_sq {
+            biggest_sq = y2
+            biggest_index = 2
+        }
+        if z2 > biggest_sq {
+            biggest_sq = z2
+            biggest_index = 3
+        }
+        if biggest_sq + 1.0 <= 0.0 : return Quaternion.identity()
+        let biggest_val = math.sqrt(biggest_sq + 1.0).to(f32) * 0.5
+        if biggest_val == 0 : return Quaternion.identity()
+        let mult = 0.25 / biggest_val
+
+        if biggest_index == 0 {
+            return Quaternion{
+                x: (mat.m6 - mat.m9) * mult
+                y: (mat.m8 - mat.m2) * mult
+                z: (mat.m1 - mat.m4) * mult
+                w: biggest_val
+            }
+        }
+        if biggest_index == 1 {
+            return Quaternion{
+                x: biggest_val
+                y: (mat.m1 + mat.m4) * mult
+                z: (mat.m8 + mat.m2) * mult
+                w: (mat.m6 - mat.m9) * mult
+            }
+        }
+        if biggest_index == 2 {
+            return Quaternion{
+                x: (mat.m1 + mat.m4) * mult
+                y: biggest_val
+                z: (mat.m6 + mat.m9) * mult
+                w: (mat.m8 - mat.m2) * mult
+            }
+        }
+        return Quaternion{
+            x: (mat.m8 + mat.m2) * mult
+            y: (mat.m6 + mat.m9) * mult
+            z: biggest_val
+            w: (mat.m1 - mat.m4) * mult
+        }
+    }
+    /// Hamilton product of two quaternions (`this * other`).
+    + fn multiply(other: Quaternion) Quaternion {
+        let ax = this.x
+        let ay = this.y
+        let az = this.z
+        let aw = this.w
+        let bx = other.x
+        let by = other.y
+        let bz = other.z
+        let bw = other.w
+        return Quaternion{
+            x: ax * bw + aw * bx + ay * bz - az * by
+            y: ay * bw + aw * by + az * bx - ax * bz
+            z: az * bw + aw * bz + ax * by - ay * bx
+            w: aw * bw - ax * bx - ay * by - az * bz
+        }
+    }
+    /// The inverse quaternion; returns a zero quaternion unchanged.
+    + fn invert() Quaternion {
+        let len_sq = this.length_sqr()
+        if len_sq == 0 : return this[0]
+        let inv = 1 / len_sq
+        return Quaternion{
+            x: -this.x * inv
+            y: -this.y * inv
+            z: -this.z * inv
+            w: this.w * inv
+        }
+    }
+    /// Normalized linear interpolation between two quaternions.
+    + fn nlerp(to: Quaternion, amount: f32) Quaternion {
+        return this.lerp(to, amount).normalize()
+    }
+    /// Spherical linear interpolation between two quaternions (takes the shortest arc).
+    + fn slerp(to: Quaternion, amount: f32) Quaternion {
+        let q1 = this[0]
+        let q2 = to
+        let cos_half = q1.dot(q2)
+        if cos_half < 0 {
+            q2 = Quaternion{ x: -q2.x, y: -q2.y, z: -q2.z, w: -q2.w }
+            cos_half = -cos_half
+        }
+        if cos_half >= 1.0 : return q1
+        if cos_half > 0.95 : return q1.nlerp(q2, amount)
+        let half_theta = math.acos(cos_half).to(f32)
+        let sin_half = math.sqrt(1.0 - cos_half * cos_half).to(f32)
+        if math.abs(sin_half.to(f64)) < 0.000001 {
+            return Quaternion{
+                x: q1.x * 0.5 + q2.x * 0.5
+                y: q1.y * 0.5 + q2.y * 0.5
+                z: q1.z * 0.5 + q2.z * 0.5
+                w: q1.w * 0.5 + q2.w * 0.5
+            }
+        }
+        let ratio_a = math.sin((1.0 - amount) * half_theta).to(f32) / sin_half
+        let ratio_b = math.sin(amount * half_theta).to(f32) / sin_half
+        return Quaternion{
+            x: q1.x * ratio_a + q2.x * ratio_b
+            y: q1.y * ratio_a + q2.y * ratio_b
+            z: q1.z * ratio_a + q2.z * ratio_b
+            w: q1.w * ratio_a + q2.w * ratio_b
+        }
+    }
+    /// Rotates `v` by this unit quaternion.
+    + fn rotate_vector3(v: Vector3) Vector3 {
+        let qx = this.x
+        let qy = this.y
+        let qz = this.z
+        let qw = this.w
+        return Vector3{
+            x: v.x * (qx * qx + qw * qw - qy * qy - qz * qz) + v.y * (2 * qx * qy - 2 * qw * qz) + v.z * (2 * qx * qz + 2 * qw * qy)
+            y: v.x * (2 * qw * qz + 2 * qx * qy) + v.y * (qw * qw - qx * qx + qy * qy - qz * qz) + v.z * (-2 * qw * qx + 2 * qy * qz)
+            z: v.x * (-2 * qw * qy + 2 * qx * qz) + v.y * (2 * qw * qx + 2 * qy * qz) + v.z * (qw * qw - qx * qx - qy * qy + qz * qz)
+        }
+    }
 }
 
 extend Matrix {
@@ -162,6 +534,29 @@ extend Matrix {
     /// Scales each axis.
     + static fn scaling(x: f32, y: f32, z: f32) Matrix {
         return Matrix{ m0: x, m5: y, m10: z, m15: 1 }
+    }
+    /// Rotates `angle` radians around `axis`. Returns identity if `axis` is zero.
+    + static fn rotate(axis: Vector3, angle: f32) Matrix {
+        let len_sq = axis.length_sqr()
+        if len_sq == 0 : return Matrix.identity()
+        let x = axis.x
+        let y = axis.y
+        let z = axis.z
+        if len_sq != 1.0 {
+            let inv = 1 / math.sqrt(len_sq).to(f32)
+            x *= inv
+            y *= inv
+            z *= inv
+        }
+        let s = math.sin(angle).to(f32)
+        let c = math.cos(angle).to(f32)
+        let t = 1 - c
+        return Matrix{
+            m0: x * x * t + c, m1: y * x * t + z * s, m2: z * x * t - y * s, m3: 0
+            m4: x * y * t - z * s, m5: y * y * t + c, m6: z * y * t + x * s, m7: 0
+            m8: x * z * t + y * s, m9: y * z * t - x * s, m10: z * z * t + c, m11: 0
+            m12: 0, m13: 0, m14: 0, m15: 1
+        }
     }
     /// Rotates `angle` radians around the x axis.
     + static fn rotate_x(angle: f32) Matrix {
@@ -180,6 +575,142 @@ extend Matrix {
         let c = math.cos(angle).to(f32)
         let s = math.sin(angle).to(f32)
         return Matrix{ m0: c, m1: s, m4: -s, m5: c, m10: 1, m15: 1 }
+    }
+    /// Builds a right-handed view matrix looking from `eye` towards `target` with up direction `up`.
+    + static fn look_at(eye: Vector3, target: Vector3, up: Vector3) Matrix {
+        let vz = (eye - target).normalize()
+        let vx = up.cross(vz).normalize()
+        let vy = vz.cross(vx)
+        return Matrix{
+            m0: vx.x, m1: vy.x, m2: vz.x, m3: 0
+            m4: vx.y, m5: vy.y, m6: vz.y, m7: 0
+            m8: vx.z, m9: vy.z, m10: vz.z, m11: 0
+            m12: -vx.dot(eye), m13: -vy.dot(eye), m14: -vz.dot(eye), m15: 1
+        }
+    }
+    /// Builds a perspective projection matrix. `fovy` is the vertical field of view in radians.
+    + static fn perspective(fovy: f32, aspect: f32, near: f32, far: f32) Matrix {
+        let top = near.to(f64) * math.tan(fovy.to(f64) * 0.5)
+        let bottom = -top
+        let right = top * aspect.to(f64)
+        let left = -right
+        let rl = (right - left).to(f32)
+        let tb = (top - bottom).to(f32)
+        let fn_diff = far - near
+        if rl == 0 || tb == 0 || fn_diff == 0 : return Matrix{}
+        return Matrix{
+            m0: (near * 2.0) / rl
+            m5: (near * 2.0) / tb
+            m8: (right.to(f32) + left.to(f32)) / rl
+            m9: (top.to(f32) + bottom.to(f32)) / tb
+            m10: -(far + near) / fn_diff
+            m11: -1.0
+            m14: -(far * near * 2.0) / fn_diff
+        }
+    }
+    /// Builds an orthographic projection matrix.
+    + static fn ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) Matrix {
+        let rl = right - left
+        let tb = top - bottom
+        let fn_diff = far - near
+        if rl == 0 || tb == 0 || fn_diff == 0 : return Matrix{}
+        return Matrix{
+            m0: 2.0 / rl
+            m5: 2.0 / tb
+            m10: -2.0 / fn_diff
+            m12: -(left + right) / rl
+            m13: -(top + bottom) / tb
+            m14: -(far + near) / fn_diff
+            m15: 1.0
+        }
+    }
+    /// Returns the transposed matrix.
+    + fn transpose() Matrix {
+        let m = this[0]
+        return Matrix{
+            m0: m.m0, m1: m.m4, m2: m.m8, m3: m.m12
+            m4: m.m1, m5: m.m5, m6: m.m9, m7: m.m13
+            m8: m.m2, m9: m.m6, m10: m.m10, m11: m.m14
+            m12: m.m3, m13: m.m7, m14: m.m11, m15: m.m15
+        }
+    }
+    /// Computes the determinant of this 4x4 matrix.
+    + fn determinant() f32 {
+        let m0 = this.m0
+        let m1 = this.m1
+        let m2 = this.m2
+        let m3 = this.m3
+        let m4 = this.m4
+        let m5 = this.m5
+        let m6 = this.m6
+        let m7 = this.m7
+        let m8 = this.m8
+        let m9 = this.m9
+        let m10 = this.m10
+        let m11 = this.m11
+        let m12 = this.m12
+        let m13 = this.m13
+        let m14 = this.m14
+        let m15 = this.m15
+        return m0 * (m5 * (m10 * m15 - m11 * m14) - m9 * (m6 * m15 - m7 * m14) + m13 * (m6 * m11 - m7 * m10)) -
+            m4 * (m1 * (m10 * m15 - m11 * m14) - m9 * (m2 * m15 - m3 * m14) + m13 * (m2 * m11 - m3 * m10)) +
+            m8 * (m1 * (m6 * m15 - m7 * m14) - m5 * (m2 * m15 - m3 * m14) + m13 * (m2 * m7 - m3 * m6)) -
+            m12 * (m1 * (m6 * m11 - m7 * m10) - m5 * (m2 * m11 - m3 * m10) + m9 * (m2 * m7 - m3 * m6))
+    }
+    /// Returns the inverse matrix, or the zero matrix if this matrix is singular.
+    + fn invert() Matrix {
+        let a00 = this.m0
+        let a01 = this.m1
+        let a02 = this.m2
+        let a03 = this.m3
+        let a10 = this.m4
+        let a11 = this.m5
+        let a12 = this.m6
+        let a13 = this.m7
+        let a20 = this.m8
+        let a21 = this.m9
+        let a22 = this.m10
+        let a23 = this.m11
+        let a30 = this.m12
+        let a31 = this.m13
+        let a32 = this.m14
+        let a33 = this.m15
+
+        let b00 = a00 * a11 - a01 * a10
+        let b01 = a00 * a12 - a02 * a10
+        let b02 = a00 * a13 - a03 * a10
+        let b03 = a01 * a12 - a02 * a11
+        let b04 = a01 * a13 - a03 * a11
+        let b05 = a02 * a13 - a03 * a12
+        let b06 = a20 * a31 - a21 * a30
+        let b07 = a20 * a32 - a22 * a30
+        let b08 = a20 * a33 - a23 * a30
+        let b09 = a21 * a32 - a22 * a31
+        let b10 = a21 * a33 - a23 * a31
+        let b11 = a22 * a33 - a23 * a32
+
+        let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+        if det == 0 : return Matrix{}
+        let inv = 1.0 / det
+
+        return Matrix{
+            m0: (a11 * b11 - a12 * b10 + a13 * b09) * inv
+            m1: (-a01 * b11 + a02 * b10 - a03 * b09) * inv
+            m2: (a31 * b05 - a32 * b04 + a33 * b03) * inv
+            m3: (-a21 * b05 + a22 * b04 - a23 * b03) * inv
+            m4: (-a10 * b11 + a12 * b08 - a13 * b07) * inv
+            m5: (a00 * b11 - a02 * b08 + a03 * b07) * inv
+            m6: (-a30 * b05 + a32 * b02 - a33 * b01) * inv
+            m7: (a20 * b05 - a22 * b02 + a23 * b01) * inv
+            m8: (a10 * b10 - a11 * b08 + a13 * b06) * inv
+            m9: (-a00 * b10 + a01 * b08 - a03 * b06) * inv
+            m10: (a30 * b04 - a31 * b02 + a33 * b00) * inv
+            m11: (-a20 * b04 + a21 * b02 - a23 * b00) * inv
+            m12: (-a10 * b09 + a11 * b07 - a12 * b06) * inv
+            m13: (a00 * b09 - a01 * b07 + a02 * b06) * inv
+            m14: (-a30 * b03 + a31 * b01 - a32 * b00) * inv
+            m15: (a20 * b03 - a21 * b01 + a22 * b00) * inv
+        }
     }
     /// This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`.
     + fn multiply(then: Matrix) Matrix {
@@ -206,6 +737,33 @@ extend Matrix {
     }
 }
 
+extend Rectangle {
+    /// True when `point` lies inside this rectangle.
+    + fn contains(point: Vector2) bool {
+        return check_collision_point_rec(point, this[0])
+    }
+    /// True when this rectangle overlaps `other`.
+    + fn overlaps(other: Rectangle) bool {
+        return check_collision_recs(this[0], other)
+    }
+    /// Returns the overlapping sub-rectangle between this rectangle and `other` (zero-sized if none).
+    + fn intersection(other: Rectangle) Rectangle {
+        return get_collision_rec(this[0], other)
+    }
+    /// Returns the center point of this rectangle.
+    + fn center() Vector2 {
+        return Vector2{ x: this.x + this.width * 0.5, y: this.y + this.height * 0.5 }
+    }
+    /// Returns `(width, height)` as a `Vector2`.
+    + fn size() Vector2 {
+        return Vector2{ x: this.width, y: this.height }
+    }
+    /// Returns the top-left corner `(x, y)` as a `Vector2`.
+    + fn position() Vector2 {
+        return Vector2{ x: this.x, y: this.y }
+    }
+}
+
 extend Color {
     /// An opaque color.
     + static fn rgb(r: u8, g: u8, b: u8) Color {
@@ -218,5 +776,21 @@ extend Color {
     /// The same color with its alpha set: 0 is transparent, 1 opaque.
     + fn alpha(alpha: f32) Color {
         return fade(this[0], alpha)
+    }
+    /// True when all four RGBA channels match `other`.
+    + fn equals(other: Color) bool {
+        return color_is_equal(this[0], other)
+    }
+    /// Linearly interpolates towards `to` by `amount` (`0..1`).
+    + fn lerp(to: Color, amount: f32) Color {
+        return color_lerp(this[0], to, amount)
+    }
+    /// Multiplies this color with `tint`.
+    + fn tint(tint: Color) Color {
+        return color_tint(this[0], tint)
+    }
+    /// Converts this color to HSV (`x` hue in `[0, 360]`, `y` saturation, `z` value in `[0, 1]`).
+    + fn to_hsv() Vector3 {
+        return color_to_hsv(this[0])
     }
 }

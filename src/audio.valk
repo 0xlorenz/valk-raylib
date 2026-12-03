@@ -1,0 +1,155 @@
+// Audio loading, wave sample extraction, and format-validated sound/stream updates
+
+use valk.mem
+
+/// Loads a `Wave` from an in-memory buffer. `file_type` is the extension, e.g. `".wav"`.
+/// Panics if `data.length` exceeds `i32.$max`.
++ fn load_wave_from_memory(file_type: String, data: local &[u8]) Wave {
+    if data.length == 0 : return Wave{}
+    if data.length > i32.$max.to(uint) : panic("load_wave_from_memory: data length exceeds i32 max")
+    @unsafe
+    return LoadWaveFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
+}
+
+/// Loads a `Music` stream from an in-memory buffer (e.g. `".ogg"`, `".mp3"`, `".wav"`).
+/// Note: raylib reads from `data` while streaming; keep the backing buffer alive until `unload_music_stream`.
+/// Panics if `data.length` exceeds `i32.$max`.
++ fn load_music_stream_from_memory(file_type: String, data: local &[u8]) Music {
+    if data.length == 0 : return Music{}
+    if data.length > i32.$max.to(uint) : panic("load_music_stream_from_memory: data length exceeds i32 max")
+    @unsafe
+    return LoadMusicStreamFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
+}
+
+/// Extracts all samples from `wave` as normalized 32-bit floats (`frame_count * channels` values).
++ fn load_wave_samples(wave: Wave) Array[f32] {
+    let wave_data = wave.data
+    if !isset(wave_data) || wave.frame_count == 0 || wave.channels == 0 : return Array[f32]{}
+    let total = wave.frame_count.to(uint).checked_multiply(wave.channels.to(uint)) ! panic("load_wave_samples: sample count overflows")
+    let bytes = total.checked_multiply(size_of(f32)) ! panic("load_wave_samples: byte size overflows")
+    let out = Array[f32]{ 0 x total }
+    if wave.sample_size == 32 {
+        @unsafe
+        mem.copy_bytes(wave_data, out.items(), bytes)
+        return out
+    }
+    let raw = LoadWaveSamples(wave)
+    if !isset(raw) : return Array[f32]{}
+    @unsafe
+    mem.copy_bytes(raw, out.items(), bytes)
+    UnloadWaveSamples(raw)
+    return out
+}
+
+/// Copies up to `out.length` normalized 32-bit float samples from `wave` into `out`, returning
+/// how many samples were written.
+///
+/// For 32-bit float waves this copies directly from `wave.data` with zero heap allocations.
++ fn load_wave_samples_in(wave: Wave, out: local mut &[f32]) uint {
+    let wave_data = wave.data
+    if !isset(wave_data) || wave.frame_count == 0 || wave.channels == 0 || out.length == 0 : return 0
+    let total = wave.frame_count.to(uint).checked_multiply(wave.channels.to(uint)) ! panic("load_wave_samples_in: sample count overflows")
+    let copied = total < out.length ? total : out.length
+    let bytes = copied.checked_multiply(size_of(f32)) ! panic("load_wave_samples_in: byte size overflows")
+    if wave.sample_size == 32 {
+        @unsafe
+        mem.copy_bytes(wave_data, out.data, bytes)
+        return copied
+    }
+    let raw = LoadWaveSamples(wave)
+    if !isset(raw) : return 0
+    @unsafe
+    mem.copy_bytes(raw, out.data, bytes)
+    UnloadWaveSamples(raw)
+    return copied
+}
+
+fn validate_stream_frames(stream: AudioStream, sample_count: uint, expected_bits: u32, name: String) i32 {
+    if !isset(stream.buffer) : panic(name + ": audio stream is not initialized")
+    if stream.channels == 0 : panic(name + ": audio stream has 0 channels")
+    if stream.sample_size != expected_bits {
+        panic(name + ": stream sample_size is " + stream.sample_size + ", expected " + expected_bits)
+    }
+    let channels = stream.channels.to(uint)
+    if sample_count % channels != 0 : panic(name + ": sample slice length must be a multiple of stream.channels")
+    let frames = sample_count / channels
+    if frames > i32.$max.to(uint) : panic(name + ": frame count exceeds i32 max")
+    return frames.to(i32)
+}
+
+fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: String) i32 {
+    if !isset(stream.buffer) : panic(name + ": audio stream is not initialized")
+    if stream.channels == 0 : panic(name + ": audio stream has 0 channels")
+    if stream.sample_size != 8 && stream.sample_size != 16 && stream.sample_size != 32 {
+        panic(name + ": unsupported stream sample_size " + stream.sample_size)
+    }
+    let bytes_per_sample = (stream.sample_size / 8).to(uint)
+    let frame_bytes = bytes_per_sample.checked_multiply(stream.channels.to(uint)) ! panic(name + ": frame size overflows")
+    if byte_count % frame_bytes != 0 : panic(name + ": byte slice length must be a multiple of frame size")
+    let frames = byte_count / frame_bytes
+    if frames > i32.$max.to(uint) : panic(name + ": frame count exceeds i32 max")
+    return frames.to(i32)
+}
+
+/// Feeds 32-bit float PCM samples into a 32-bit `AudioStream`.
+/// Panics if the stream is uninitialized, not 32-bit, or `samples.length` is not frame-aligned.
++ fn update_audio_stream_f32(stream: AudioStream, samples: local &[f32]) {
+    let frames = validate_stream_frames(stream, samples.length, 32, "update_audio_stream_f32")
+    if frames == 0 : return
+    @unsafe
+    UpdateAudioStream(stream, samples.data, frames)
+}
+
+/// Feeds signed 16-bit PCM samples into a 16-bit `AudioStream`.
+/// Panics if the stream is uninitialized, not 16-bit, or `samples.length` is not frame-aligned.
++ fn update_audio_stream_i16(stream: AudioStream, samples: local &[i16]) {
+    let frames = validate_stream_frames(stream, samples.length, 16, "update_audio_stream_i16")
+    if frames == 0 : return
+    @unsafe
+    UpdateAudioStream(stream, samples.data, frames)
+}
+
+/// Feeds raw PCM bytes into an `AudioStream` (8, 16, or 32 bit).
+/// Panics if the stream is uninitialized, has an unsupported bit depth, or `data.length` is not frame-aligned.
++ fn update_audio_stream_bytes(stream: AudioStream, data: local &[u8]) {
+    let frames = validate_stream_byte_frames(stream, data.length, "update_audio_stream_bytes")
+    if frames == 0 : return
+    @unsafe
+    UpdateAudioStream(stream, data.data, frames)
+}
+
+/// Replaces the buffer of a 32-bit float `Sound` with `samples` (interleaved by channel).
+/// Panics if the sound is uninitialized, not 32-bit, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound(sound: Sound, samples: local &[f32]) {
+    update_sound_f32(sound, samples)
+}
+
+/// Replaces the buffer of a 32-bit float `Sound` with `samples`.
+/// Panics if the sound is uninitialized, not 32-bit, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound_f32(sound: Sound, samples: local &[f32]) {
+    let frames = validate_stream_frames(sound.stream, samples.length, 32, "update_sound_f32")
+    if frames.to(u32) > sound.frame_count : panic("update_sound_f32: frame count exceeds sound.frame_count")
+    if frames == 0 : return
+    @unsafe
+    UpdateSound(sound, samples.data, frames)
+}
+
+/// Replaces the buffer of a 16-bit `Sound` with `samples`.
+/// Panics if the sound is uninitialized, not 16-bit, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound_i16(sound: Sound, samples: local &[i16]) {
+    let frames = validate_stream_frames(sound.stream, samples.length, 16, "update_sound_i16")
+    if frames.to(u32) > sound.frame_count : panic("update_sound_i16: frame count exceeds sound.frame_count")
+    if frames == 0 : return
+    @unsafe
+    UpdateSound(sound, samples.data, frames)
+}
+
+/// Replaces the raw PCM buffer of a `Sound` (8, 16, or 32 bit).
+/// Panics if the sound is uninitialized, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound_bytes(sound: Sound, data: local &[u8]) {
+    let frames = validate_stream_byte_frames(sound.stream, data.length, "update_sound_bytes")
+    if frames.to(u32) > sound.frame_count : panic("update_sound_bytes: frame count exceeds sound.frame_count")
+    if frames == 0 : return
+    @unsafe
+    UpdateSound(sound, data.data, frames)
+}

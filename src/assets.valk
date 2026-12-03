@@ -1,0 +1,314 @@
+// In-memory asset loaders, image exporters, and safe owned handles for raylib-allocated arrays
+
+use valk.mem
+
+/// An animated image sequence returned by `load_image_anim` / `load_image_anim_from_memory`.
+/// Free `image` with `unload_image(anim.image)` when done.
++ struct ImageAnim {
+    /// Image containing all frames stacked vertically in `image.data`.
+    + image: Image (.{})
+    /// Number of frames in the sequence.
+    + frames: i32 (0)
+}
+
+/// Loads an image from an in-memory buffer. `file_type` is the extension, e.g. `".png"`.
+/// Panics if `data.length` exceeds `i32.$max`.
++ fn load_image_from_memory(file_type: String, data: local &[u8]) Image {
+    if data.length == 0 : return Image{}
+    if data.length > i32.$max.to(uint) : panic("load_image_from_memory: data length exceeds i32 max")
+    @unsafe
+    return LoadImageFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
+}
+
+/// Loads an animated image sequence (e.g. GIF) from a file.
++ fn load_image_anim(file_name: String) ImageAnim {
+    let frames: i32 = 0
+    @unsafe
+    let img = LoadImageAnim(file_name.data_cstring, @ref(frames))
+    return ImageAnim{ image: img, frames: frames }
+}
+
+/// Loads an animated image sequence from an in-memory buffer. `file_type` is e.g. `".gif"`.
+/// Panics if `data.length` exceeds `i32.$max`.
++ fn load_image_anim_from_memory(file_type: String, data: local &[u8]) ImageAnim {
+    if data.length == 0 : return ImageAnim{}
+    if data.length > i32.$max.to(uint) : panic("load_image_anim_from_memory: data length exceeds i32 max")
+    let frames: i32 = 0
+    @unsafe
+    let img = LoadImageAnimFromMemory(file_type.data_cstring, data.data, data.length.to(i32), @ref(frames))
+    return ImageAnim{ image: img, frames: frames }
+}
+
+/// Encodes `image` to an in-memory byte array in the requested format (e.g. `".png"`).
+/// Returns an empty array if encoding fails.
++ fn export_image_to_memory(image: Image, file_type: String) Array[u8] {
+    if !isset(image.data) || image.width <= 0 || image.height <= 0 : return Array[u8]{}
+    let file_size: i32 = 0
+    @unsafe
+    let raw = ExportImageToMemory(image, file_type.data_cstring, @ref(file_size))
+    if !isset(raw) : return Array[u8]{}
+    if file_size <= 0 {
+        MemFree(raw)
+        return Array[u8]{}
+    }
+    let len = file_size.to(uint)
+    let out = Array[u8]{ 0 x len }
+    @unsafe
+    mem.copy_bytes(raw, out.items(), len)
+    MemFree(raw)
+    return out
+}
+
+/// Encodes `image` into a reusable `ByteBuffer` (appending bytes), returning how many bytes
+/// were written (0 on failure). Call `out.clear()` beforehand to reuse the buffer's storage.
++ fn export_image_to_memory_into(image: Image, file_type: String, out: ByteBuffer) uint {
+    if !isset(image.data) || image.width <= 0 || image.height <= 0 : return 0
+    let file_size: i32 = 0
+    @unsafe
+    let raw = ExportImageToMemory(image, file_type.data_cstring, @ref(file_size))
+    if !isset(raw) : return 0
+    if file_size <= 0 {
+        MemFree(raw)
+        return 0
+    }
+    let len = file_size.to(uint)
+    let start = out.length
+    let new_len = start.checked_add(len) ! {
+        @unsafe
+        MemFree(raw)
+        panic("export_image_to_memory_into: ByteBuffer length overflows")
+    }
+    out.resize(new_len)
+    @unsafe
+    mem.copy_bytes(raw, out.data.@offset(start), len)
+    MemFree(raw)
+    return len
+}
+
+/// Encodes `image` into a caller-provided byte slice `out`, copying up to `out.length` bytes
+/// and returning how many bytes were written (0 on failure).
++ fn export_image_to_memory_in(image: Image, file_type: String, out: local mut &[u8]) uint {
+    if !isset(image.data) || image.width <= 0 || image.height <= 0 || out.length == 0 : return 0
+    let file_size: i32 = 0
+    @unsafe
+    let raw = ExportImageToMemory(image, file_type.data_cstring, @ref(file_size))
+    if !isset(raw) : return 0
+    if file_size <= 0 {
+        MemFree(raw)
+        return 0
+    }
+    let len = file_size.to(uint)
+    let copied = len < out.length ? len : out.length
+    @unsafe
+    mem.copy_bytes(raw, out.data, copied)
+    MemFree(raw)
+    return copied
+}
+
+/// Loads a font from a file at `font_size` pixels height using raylib's default character set.
++ fn load_font_size(file_name: String, font_size: i32) Font {
+    @unsafe
+    return LoadFontEx(file_name.data_cstring, font_size, null, 0)
+}
+
+/// Loads a font from an in-memory buffer (e.g. `".ttf"`, `".otf"`).
+/// Pass an empty `codepoints` slice (the default) to load raylib's default character set.
++ fn load_font_from_memory(file_type: String, data: local &[u8], font_size: i32, codepoints: local &[i32] ([i32]{})) Font {
+    if data.length == 0 : return Font{}
+    if data.length > i32.$max.to(uint) : panic("load_font_from_memory: data length exceeds i32 max")
+    if codepoints.length > i32.$max.to(uint) : panic("load_font_from_memory: codepoints length exceeds i32 max")
+    @unsafe
+    return LoadFontFromMemory(
+        file_type.data_cstring,
+        data.data,
+        data.length.to(i32),
+        font_size,
+        codepoints.length > 0 ? codepoints.data : null,
+        codepoints.length.to(i32)
+    )
+}
+
+/// Owned handle to glyph data returned by `load_font_data`.
+/// Always call `.unload()` when finished to free raylib's C allocation.
++ class FontGlyphs {
+    ~ data: ?ptr (null)
+    ~ count: i32 (0)
+
+    /// Number of loaded glyphs.
+    + get length: uint {
+        return isset(this.data) && this.count > 0 ? this.count.to(uint) : 0
+    }
+
+    /// True while this handle owns loaded glyph data.
+    + get is_valid: bool {
+        return isset(this.data) && this.count > 0
+    }
+
+    /// Returns a copy of the glyph at `index`. Panics when unloaded or out of bounds.
+    + fn get(index: uint) GlyphInfo {
+        if index >= this.length || !isset(this.data) : panic("FontGlyphs: index " + index + " out of range")
+        return @ptrv(this.data.@cast(*[GlyphInfo]), GlyphInfo, index)
+    }
+
+    /// Frees the raylib-allocated glyph array. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.data) : return
+        let ptr = this.data
+        let count = this.count
+        this.data = null
+        this.count = 0
+        UnloadFontData(ptr.@cast(*[GlyphInfo]), count)
+    }
+}
+
+/// Loads glyph data from an in-memory font buffer (e.g. TTF/OTF bytes) into a safe owned `FontGlyphs` handle.
+/// Free the returned handle with `.unload()`.
++ fn load_font_data(data: local &[u8], font_size: i32, codepoints: local &[i32] ([i32]{}), font_type: FontType (.default)) FontGlyphs {
+    if data.length == 0 || font_size <= 0 : return FontGlyphs{}
+    if data.length > i32.$max.to(uint) : panic("load_font_data: data length exceeds i32 max")
+    if codepoints.length > i32.$max.to(uint) : panic("load_font_data: codepoints length exceeds i32 max")
+    let glyph_count: i32 = 0
+    @unsafe
+    let raw = LoadFontData(
+        data.data,
+        data.length.to(i32),
+        font_size,
+        codepoints.length > 0 ? codepoints.data : null,
+        codepoints.length.to(i32),
+        font_type.to(i32),
+        @ref(glyph_count)
+    )
+    if !isset(raw) : return FontGlyphs{}
+    if glyph_count <= 0 {
+        UnloadFontData(raw.@cast(*[GlyphInfo]), 0)
+        return FontGlyphs{}
+    }
+    return FontGlyphs{ data: raw.@cast(?ptr), count: glyph_count }
+}
+
+/// Owned handle to skeletal animations returned by `load_model_animations`.
+/// Always call `.unload()` when finished to free raylib's C allocation.
++ class ModelAnimations {
+    ~ data: ?ptr (null)
+    ~ count: i32 (0)
+
+    /// Number of loaded animations.
+    + get length: uint {
+        return isset(this.data) && this.count > 0 ? this.count.to(uint) : 0
+    }
+
+    /// True while this handle owns loaded animation data.
+    + get is_valid: bool {
+        return isset(this.data) && this.count > 0
+    }
+
+    /// Returns a copy of the animation at `index`. Panics when unloaded or out of bounds.
+    + fn get(index: uint) ModelAnimation {
+        if index >= this.length || !isset(this.data) : panic("ModelAnimations: index " + index + " out of range")
+        return @ptrv(this.data.@cast(*[ModelAnimation]), ModelAnimation, index)
+    }
+
+    /// Frees the raylib-allocated animation array. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.data) : return
+        let ptr = this.data
+        let count = this.count
+        this.data = null
+        this.count = 0
+        UnloadModelAnimations(ptr.@cast(*[ModelAnimation]), count)
+    }
+}
+
+/// Loads skeletal animations from a model file (e.g. `.glb`, `.gltf`, `.iqm`, `.m3d`).
+/// Free the returned handle with `.unload()`.
++ fn load_model_animations(file_name: String) ModelAnimations {
+    let anim_count: i32 = 0
+    @unsafe
+    let raw = LoadModelAnimations(file_name.data_cstring, @ref(anim_count))
+    if !isset(raw) : return ModelAnimations{}
+    if anim_count <= 0 {
+        UnloadModelAnimations(raw.@cast(*[ModelAnimation]), 0)
+        return ModelAnimations{}
+    }
+    return ModelAnimations{ data: raw.@cast(?ptr), count: anim_count }
+}
+
+/// Owned handle to materials returned by `load_materials`.
+/// Always call `.unload()` when finished to free every material and raylib's C array.
++ class MaterialList {
+    ~ data: ?ptr (null)
+    ~ count: i32 (0)
+
+    /// Number of loaded materials.
+    + get length: uint {
+        return isset(this.data) && this.count > 0 ? this.count.to(uint) : 0
+    }
+
+    /// True while this handle owns loaded materials.
+    + get is_valid: bool {
+        return isset(this.data) && this.count > 0
+    }
+
+    /// Returns a copy of the material at `index`. Panics when unloaded or out of bounds.
+    + fn get(index: uint) Material {
+        if index >= this.length || !isset(this.data) : panic("MaterialList: index " + index + " out of range")
+        return @ptrv(this.data.@cast(*[Material]), Material, index)
+    }
+
+    /// Sets a texture on the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_texture(index: uint, texture: Texture, map: MaterialMapIndex (.albedo)) {
+        if index >= this.length || !isset(this.data) : return
+        SetMaterialTexture(this.data.@cast(*[Material]).@offset(index * size_of(Material)).@cast(*Material), map.to(i32), texture)
+    }
+
+    /// Sets a map color on the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_color(index: uint, color: Color, map: MaterialMapIndex (.albedo)) {
+        if index >= this.length || !isset(this.data) : return
+        let mat = this.data.@cast(*[Material]).@offset(index * size_of(Material)).@cast(*Material)
+        mat.set_color(map, color)
+    }
+
+    /// Sets a map scalar value on the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_value(index: uint, value: f32, map: MaterialMapIndex (.albedo)) {
+        if index >= this.length || !isset(this.data) : return
+        let mat = this.data.@cast(*[Material]).@offset(index * size_of(Material)).@cast(*Material)
+        mat.set_value(map, value)
+    }
+
+    /// Sets the shader of the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_shader(index: uint, shader: Shader) {
+        if index >= this.length || !isset(this.data) : return
+        @ptrv(this.data.@cast(*[Material]), Material, index).shader = shader
+    }
+
+    /// Unloads every material in this list and frees raylib's array. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.data) : return
+        let ptr = this.data
+        let count = this.count
+        this.data = null
+        this.count = 0
+        let i: i32 = 0
+        while i < count {
+            UnloadMaterial(@ptrv(ptr.@cast(*[Material]), Material, i.to(uint)))
+            i++
+        }
+        @unsafe
+        MemFree(ptr)
+    }
+}
+
+/// Loads materials from a model file (e.g. `.mtl`, `.iqm`) into a safe owned `MaterialList` handle.
+/// Free the returned handle with `.unload()`.
++ fn load_materials(file_name: String) MaterialList {
+    let material_count: i32 = 0
+    @unsafe
+    let raw = LoadMaterials(file_name.data_cstring, @ref(material_count))
+    if !isset(raw) : return MaterialList{}
+    if material_count <= 0 {
+        @unsafe
+        MemFree(raw.@cast(?ptr))
+        return MaterialList{}
+    }
+    return MaterialList{ data: raw.@cast(?ptr), count: material_count }
+}

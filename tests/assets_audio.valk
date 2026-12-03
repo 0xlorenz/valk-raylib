@@ -1,0 +1,169 @@
+use raylib
+
+fn append_u16_le(out: Array[u8], v: u16) {
+    out.append((v & 0xff).to(u8))
+    out.append(((v >> 8) & 0xff).to(u8))
+}
+
+fn append_u32_le(out: Array[u8], v: u32) {
+    out.append((v & 0xff).to(u8))
+    out.append(((v >> 8) & 0xff).to(u8))
+    out.append(((v >> 16) & 0xff).to(u8))
+    out.append(((v >> 24) & 0xff).to(u8))
+}
+
+fn append_ascii(out: Array[u8], s: String) {
+    let i: uint = 0
+    while i < s.bytes {
+        out.append(s.get(i))
+        i++
+    }
+}
+
+// Builds a minimal valid 16-bit mono PCM WAV buffer in memory
+fn make_wav_i16_mono(sample_rate: u32, samples: local &[i16]) Array[u8] {
+    let data_bytes = (samples.length * 2).to(u32)
+    let out = Array[u8].new(44 + samples.length * 2)
+    append_ascii(out, "RIFF")
+    append_u32_le(out, 36 + data_bytes)
+    append_ascii(out, "WAVE")
+    append_ascii(out, "fmt ")
+    append_u32_le(out, 16) // PCM fmt chunk size
+    append_u16_le(out, 1)  // PCM format
+    append_u16_le(out, 1)  // mono
+    append_u32_le(out, sample_rate)
+    append_u32_le(out, sample_rate * 2) // byte rate
+    append_u16_le(out, 2)  // block align
+    append_u16_le(out, 16) // bits per sample
+    append_ascii(out, "data")
+    append_u32_le(out, data_bytes)
+    each samples as s {
+        append_u16_le(out, s.to(u16))
+    }
+    return out
+}
+
+test "FilePathList: directory listing and reusable read_into" {
+    let files = raylib.load_directory_files("./src")
+    defer raylib.unload_directory_files(files)
+    assert(files.length > 0)
+    let first = files.get(0)
+    assert(first.bytes > 0)
+
+    let all = files.to_array()
+    assert(all.length == files.length)
+    assert(all[0] == first)
+
+    let buf = Array[String]{}
+    let n1 = files.read_into(buf)
+    assert(n1 == files.length && buf.length == files.length)
+    buf.clear()
+    let n2 = files.read_into(buf)
+    assert(n2 == files.length && buf.length == files.length)
+
+    // Empty filter matches all entries (passes NULL)
+    let all_ex = raylib.load_directory_files_ex("./src", "", false)
+    defer raylib.unload_directory_files(all_ex)
+    assert(all_ex.length == files.length)
+
+    // Extension filter matches .valk files
+    let valk_files = raylib.load_directory_files_ex("./src", ".valk", false)
+    defer raylib.unload_directory_files(valk_files)
+    assert(valk_files.length >= 6)
+}
+
+test "AutomationEventList: empty list, active binding, and accessors" {
+    let list = raylib.load_automation_event_list("")
+    defer raylib.unload_automation_event_list(list)
+    assert(list.capacity > 0 && list.length == 0)
+    assert(list.to_array().length == 0)
+
+    list.set_active()
+    raylib.clear_automation_event_list()
+}
+
+test "Owned handles: FontGlyphs, ModelAnimations, MaterialList empty/idempotent unload" {
+    raylib.set_trace_log_level(.error)
+    defer raylib.set_trace_log_level(.info)
+
+    let glyphs = raylib.load_font_data(Array[u8]{}, 16)
+    assert(!glyphs.is_valid && glyphs.length == 0)
+    glyphs.unload()
+    glyphs.unload()
+
+    let anims = raylib.load_model_animations("/nonexistent/valk_raylib_missing.glb")
+    assert(!anims.is_valid && anims.length == 0)
+    anims.unload()
+    anims.unload()
+
+    let mats = raylib.load_materials("/nonexistent/valk_raylib_missing.mtl")
+    assert(!mats.is_valid && mats.length == 0)
+    mats.unload()
+    mats.unload()
+
+    // Empty memory loaders return invalid handles safely
+    assert(!raylib.is_font_valid(raylib.load_font_from_memory(".ttf", Array[u8]{}, 16)))
+    assert(!raylib.is_wave_valid(raylib.load_wave_from_memory(".wav", Array[u8]{})))
+    assert(!raylib.is_music_valid(raylib.load_music_stream_from_memory(".wav", Array[u8]{})))
+}
+
+fn compile_check_audio_and_asset_helpers() {
+    let stream = raylib.AudioStream{}
+    raylib.update_audio_stream_f32(stream, Array[f32]{})
+    raylib.update_audio_stream_i16(stream, Array[i16]{})
+    raylib.update_audio_stream_bytes(stream, Array[u8]{})
+
+    let sound = raylib.Sound{}
+    raylib.update_sound(sound, Array[f32]{})
+    raylib.update_sound_f32(sound, Array[f32]{})
+    raylib.update_sound_i16(sound, Array[i16]{})
+    raylib.update_sound_bytes(sound, Array[u8]{})
+
+    let _ = raylib.load_font_size("", 16)
+    let _ = raylib.load_image_anim("")
+}
+
+test "Audio and asset helpers: compile check" {
+    if false : compile_check_audio_and_asset_helpers()
+}
+
+test "Audio: in-memory WAV load and sample extraction (16-bit and 32-bit fast path)" {
+    let pcm = Array[i16]{ 0, 16384, 32767, -32768, -16384, 0, 8192, -8192 }
+    let wav_bytes = make_wav_i16_mono(44100, pcm)
+
+    let wave = raylib.load_wave_from_memory(".wav", wav_bytes)
+    assert(raylib.is_wave_valid(wave))
+    assert(wave.frame_count == 8 && wave.sample_rate == 44100 && wave.sample_size == 16 && wave.channels == 1)
+
+    // 16-bit path
+    let samples = raylib.load_wave_samples(wave)
+    assert(samples.length == 8)
+    assert(samples[0] == 0)
+    assert(samples[1] > 0.49 && samples[1] < 0.51)
+    assert(samples[2] > 0.99)
+    assert(samples[3] <= -0.99)
+
+    // Zero-allocation buffer-reusing load_wave_samples_in (partial + full)
+    let partial = Array[f32]{ 0 x 4 }
+    assert(raylib.load_wave_samples_in(wave, partial) == 4)
+    assert(partial[1] > 0.49 && partial[1] < 0.51)
+    assert(partial[3] <= -0.99)
+
+    // Convert to 32-bit float and test direct zero-alloc fast path
+    wave.convert_format(44100, 32, 1)
+    assert(wave.sample_size == 32)
+    let f32_samples = raylib.load_wave_samples(wave)
+    assert(f32_samples.length == 8)
+    assert(f32_samples[1] > 0.49 && f32_samples[1] < 0.51)
+
+    let f32_buf = Array[f32]{ 0 x 8 }
+    assert(raylib.load_wave_samples_in(wave, f32_buf) == 8)
+    assert(f32_buf[1] > 0.49 && f32_buf[1] < 0.51)
+    assert(f32_buf[3] <= -0.99)
+
+    // Empty wave returns empty / 0
+    assert(raylib.load_wave_samples(raylib.Wave{}).length == 0)
+    assert(raylib.load_wave_samples_in(raylib.Wave{}, f32_buf) == 0)
+
+    raylib.unload_wave(wave)
+}

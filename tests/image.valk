@@ -16,6 +16,19 @@ test "Images: draw and read pixels" {
     assert(colors.length == 12)
     assert(raylib.color_is_equal(colors[2 * 4 + 1], raylib.RED))
 
+    // Zero-allocation buffer-reusing load_image_colors_in (RGBA fast path)
+    let buf = Array[raylib.Color]{ raylib.BLACK x 12 }
+    let written = raylib.load_image_colors_in(image, buf)
+    assert(written == 12)
+    assert(buf[2 * 4 + 1].equals(raylib.RED))
+    assert(buf[3].equals(raylib.GREEN))
+
+    // Partial output slice clamps cleanly
+    let small = Array[raylib.Color]{ raylib.BLACK x 4 }
+    assert(raylib.load_image_colors_in(image, small) == 4)
+    assert(small[0].equals(raylib.BLUE))
+    assert(small[2].equals(raylib.GREEN))
+
     image.flip_vertical()
     assert(raylib.color_is_equal(raylib.get_image_color(image, 1, 0), raylib.RED))
     image.resize_nn(8, 6)
@@ -30,7 +43,7 @@ test "Images: draw and read pixels" {
     raylib.unload_image(image)
 }
 
-test "Images: formats and crops" {
+test "Images: formats, crops, non-RGBA colors, and invalid dimensions" {
     let image = raylib.gen_image_checked(8, 8, 4, 4, raylib.WHITE, raylib.BLACK)
     assert(image.format == raylib.PixelFormat.uncompressed_r8g8b8a8.to(i32))
     image.crop(.{ x: 4, y: 0, width: 4, height: 4 })
@@ -38,5 +51,85 @@ test "Images: formats and crops" {
     assert(raylib.color_is_equal(raylib.get_image_color(image, 0, 0), raylib.BLACK))
     image.convert_format(.uncompressed_grayscale)
     assert(image.format == raylib.PixelFormat.uncompressed_grayscale.to(i32))
+
+    // Non-RGBA fallback path for load_image_colors & load_image_colors_in
+    let gray_colors = raylib.load_image_colors(image)
+    assert(gray_colors.length == 16)
+    assert(gray_colors[0].r == 0 && gray_colors[0].a == 255)
+    let gray_buf = Array[raylib.Color]{ raylib.RED x 16 }
+    assert(raylib.load_image_colors_in(image, gray_buf) == 16)
+    assert(gray_buf[0].r == 0 && gray_buf[0].a == 255)
     raylib.unload_image(image)
+
+    // Invalid / negative dimensions do not wrap around or crash
+    let empty = raylib.Image{}
+    assert(raylib.load_image_colors(empty).length == 0)
+    assert(raylib.load_image_colors_in(empty, gray_buf) == 0)
+    let negative = raylib.Image{ width: -4, height: 4 }
+    assert(raylib.load_image_colors(negative).length == 0)
+    assert(raylib.load_image_colors_in(negative, gray_buf) == 0)
+}
+
+test "Images: in-memory PNG export and load round-trip" {
+    let src = raylib.gen_image_color(4, 2, raylib.Color.rgba(10, 20, 30, 255))
+    src.draw_pixel(3, 1, raylib.Color.rgba(200, 150, 100, 255))
+
+    let png = raylib.export_image_to_memory(src, ".png")
+    assert(png.length > 8)
+    // PNG magic header
+    assert(png[0] == 0x89 && png[1] == 0x50 && png[2] == 0x4e && png[3] == 0x47)
+
+    let loaded = raylib.load_image_from_memory(".png", png)
+    assert(raylib.is_image_valid(loaded))
+    assert(loaded.width == 4 && loaded.height == 2)
+    assert(raylib.get_image_color(loaded, 0, 0).equals(raylib.Color.rgba(10, 20, 30, 255)))
+    assert(raylib.get_image_color(loaded, 3, 1).equals(raylib.Color.rgba(200, 150, 100, 255)))
+    raylib.unload_image(loaded)
+
+    // Reusable ByteBuffer export
+    let bb = ByteBuffer.new(256)
+    let n1 = raylib.export_image_to_memory_into(src, ".png", bb)
+    assert(n1 == png.length && bb.length == png.length)
+    bb.clear()
+    let n2 = raylib.export_image_to_memory_into(src, ".png", bb)
+    assert(n2 == png.length && bb.length == png.length)
+
+    // Caller-owned slice export
+    let scratch = Array[u8]{ 0 x png.length }
+    let n3 = raylib.export_image_to_memory_in(src, ".png", scratch)
+    assert(n3 == png.length)
+    assert(scratch[0] == 0x89 && scratch[1] == 0x50)
+
+    // Empty inputs return invalid/empty safely
+    assert(!raylib.is_image_valid(raylib.load_image_from_memory(".png", Array[u8]{})))
+    let empty_anim = raylib.load_image_anim_from_memory(".gif", Array[u8]{})
+    assert(!raylib.is_image_valid(empty_anim.image) && empty_anim.frames == 0)
+
+    raylib.unload_image(src)
+}
+
+test "Images: palette and kernel convolution" {
+    let img = raylib.gen_image_color(4, 4, raylib.RED)
+    img.draw_rectangle(2, 0, 2, 4, raylib.BLUE)
+    img.draw_pixel(0, 0, raylib.GREEN)
+
+    let pal = raylib.load_image_palette(img, 8)
+    assert(pal.length == 3)
+
+    let pal_buf = Array[raylib.Color]{ raylib.BLACK x 2 }
+    let pal_n = raylib.load_image_palette_in(img, pal_buf)
+    assert(pal_n == 2)
+
+    assert(raylib.load_image_palette(raylib.Image{}, 8).length == 0)
+    assert(raylib.load_image_palette_in(raylib.Image{}, pal_buf) == 0)
+
+    // Identity 3x3 kernel leaves center pixels unchanged
+    let solid = raylib.gen_image_color(4, 4, raylib.Color.rgb(80, 120, 160))
+    let identity = Array[f32]{ 0, 0, 0, 0, 1, 0, 0, 0, 0 }
+    solid.kernel_convolution(identity)
+    let c = raylib.get_image_color(solid, 2, 2)
+    assert(c.r == 80 && c.g == 120 && c.b == 160)
+
+    raylib.unload_image(solid)
+    raylib.unload_image(img)
 }

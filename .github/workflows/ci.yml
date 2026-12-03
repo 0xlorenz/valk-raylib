@@ -32,18 +32,27 @@ jobs:
       - name: Install valk
         run: vman use "$VALK_VERSION"
 
-      # raylib's own build of the library; it needs libX11 to load. The tests that open a
-      # window are skipped without VALK_RAYLIB_WINDOW.
-      - name: Install raylib
+      # raylib's own build of the library, plus Xvfb and Mesa software GL for window/GPU tests.
+      - name: Install raylib and software GL
         run: |
-          sudo apt-get install -y libx11-6
+          sudo apt-get update
+          sudo apt-get install -y libx11-6 xvfb libgl1-mesa-dri libglx-mesa0
           curl -fsSL -o raylib.tar.gz "https://github.com/raysan5/raylib/releases/download/$RAYLIB_VERSION/raylib-${RAYLIB_VERSION}_linux_amd64.tar.gz"
           mkdir -p "$HOME/raylib"
           tar -xzf raylib.tar.gz -C "$HOME/raylib" --strip-components=1
           echo "RAYLIB_LIB=$HOME/raylib/lib" >> "$GITHUB_ENV"
 
-      - name: Run the tests
+      - name: Lint the library
+        run: make lint
+
+      - name: Run headless tests
         run: make test
+
+      - name: Run window and GPU tests
+        run: LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a make test-window
+
+      - name: Check that the example compiles
+        run: valk build ./example -o ./debug/example -L "$RAYLIB_LIB"
 
       - name: Check that the api docs match the source
         run: |

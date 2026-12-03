@@ -61,8 +61,13 @@ ENUM_PARAMS = [
 
 # String arguments where NULL asks for raylib's default; an empty string sends it
 NULLABLE_STRINGS = {
-    ("LoadShader", "vsFileName"), ("LoadShader", "fsFileName"),
-    ("LoadShaderFromMemory", "vsCode"), ("LoadShaderFromMemory", "fsCode"),
+    ("LoadShader", "vsFileName"): "An empty string uses raylib's default shader for that stage.",
+    ("LoadShader", "fsFileName"): "An empty string uses raylib's default shader for that stage.",
+    ("LoadShaderFromMemory", "vsCode"): "An empty string uses raylib's default shader for that stage.",
+    ("LoadShaderFromMemory", "fsCode"): "An empty string uses raylib's default shader for that stage.",
+    ("LoadAutomationEventList", "fileName"): "An empty string creates an empty automation event list.",
+    ("LoadDirectoryFilesEx", "filter"): "An empty string matches all entries.",
+    ("GetDirectoryFileCountEx", "filter"): "An empty string matches all entries.",
 }
 
 # In-place functions become methods of the struct their first pointer argument names
@@ -88,13 +93,18 @@ METHOD_STRUCTS = {"Image", "Camera3D", "Texture", "Mesh", "Material", "Model", "
 SKIP_PREFIXES = ("Text", "LoadUTF8", "UnloadUTF8", "LoadCodepoints", "UnloadCodepoints",
                  "GetCodepoint", "CodepointToUTF8", "LoadTextLines", "UnloadTextLines", "GetTextBetween")
 
+# Functions whose (T*, int count) parameter pair frees C-allocated memory via RL_FREE.
+# Auto-generating a Valk slice wrapper for these would free Valk-managed memory (UB);
+# they are wrapped via safe owned handles in src/helpers.valk instead.
+SKIP_WRAPPERS = {"UnloadFontData", "UnloadModelAnimations"}
+
 
 # An int parameter that says how many elements the pointer before it has
 def is_count(param):
     if param is None or param["type"] != "int":
         return False
     name = param["name"].lower()
-    return name.endswith("count") or name == "instances"
+    return name.endswith("count") or name in ("instances", "length", "kernelsize")
 
 
 def snake(name):
@@ -311,13 +321,14 @@ class Wrapper:
         self.f = f
         self.params = []   # valk parameter declarations
         self.args = []     # C call arguments
+        self.checks = []   # runtime guards before the C call
         self.unsafe = False
         self.method_of = None
         self.note = ""
 
 
 def plan(f):
-    if not bindable(f) or f["name"].startswith(SKIP_PREFIXES):
+    if not bindable(f) or f["name"].startswith(SKIP_PREFIXES) or f["name"] in SKIP_WRAPPERS:
         return None
     w = Wrapper(f)
     params = f.get("params", [])
@@ -331,7 +342,7 @@ def plan(f):
             w.params.append("{}: String".format(name))
             if (f["name"], p["name"]) in NULLABLE_STRINGS:
                 w.args.append("{0}.bytes > 0 ? {0}.data_cstring : null".format(name))
-                w.note = "An empty string uses raylib's default shader for that stage."
+                w.note = NULLABLE_STRINGS[(f["name"], p["name"])]
             else:
                 w.args.append("{}.data_cstring".format(name))
             w.unsafe = True
@@ -343,6 +354,7 @@ def plan(f):
             if elem is None:
                 return None
             w.params.append("{}: local &[{}]".format(name, elem))
+            w.checks.append('if {0}.length > i32.$max.to(uint) : panic("{1}: slice length exceeds i32 max")'.format(name, snake(f["name"])))
             w.args.append("{0}.length > 0 ? {0}.data : null".format(name))
             w.args.append("{}.length.to(i32)".format(name))
             i += 2
@@ -395,6 +407,8 @@ def render(w, name, indent):
         sig += " " + w.ret
     out.append(sig + " {\n")
     body = indent + "    "
+    for check in w.checks:
+        out.append(body + check + "\n")
     if w.unsafe:
         out.append(body + "@unsafe\n")
     call = "{}({})".format(w.f["name"], ", ".join(w.args))

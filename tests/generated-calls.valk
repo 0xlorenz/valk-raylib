@@ -301,6 +301,8 @@ fn call_every_wrapper() {
     image_319.alpha_premultiply()
     let image_320 = raylib.Image{}
     image_320.blur_gaussian(0)
+    let image_321 = raylib.Image{}
+    image_321.kernel_convolution(Array[f32]{})
     let image_322 = raylib.Image{}
     image_322.resize(0, 0)
     let image_323 = raylib.Image{}
@@ -417,7 +419,6 @@ fn call_every_wrapper() {
     raylib.load_font_ex("", 0, Array[i32]{})
     raylib.load_font_from_image(.{}, .{}, 0)
     raylib.is_font_valid(.{})
-    raylib.unload_font_data(Array[raylib.GlyphInfo]{})
     raylib.unload_font(.{})
     raylib.export_font_as_code(.{}, "")
     raylib.draw_fps(0, 0)
@@ -429,6 +430,7 @@ fn call_every_wrapper() {
     raylib.set_text_line_spacing(0)
     raylib.measure_text("", 0)
     raylib.measure_text_ex(.{}, "", 0, 0)
+    raylib.measure_text_codepoints(.{}, Array[i32]{}, 0, 0)
     raylib.get_glyph_index(.{}, 0)
     raylib.get_glyph_info(.{}, 0)
     raylib.get_glyph_atlas_rec(.{}, 0)
@@ -496,7 +498,6 @@ fn call_every_wrapper() {
     model_520.set_mesh_material(0, 0)
     raylib.update_model_animation(.{}, .{}, 0)
     raylib.update_model_animation_ex(.{}, .{}, 0, .{}, 0, 0)
-    raylib.unload_model_animations(Array[raylib.ModelAnimation]{})
     raylib.is_model_animation_valid(.{}, .{})
     raylib.check_collision_spheres(.{}, 0, .{}, 0)
     raylib.check_collision_boxes(.{}, .{})

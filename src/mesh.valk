@@ -2,8 +2,9 @@ use valk.mem
 
 /// Collects vertices in valk arrays and turns them into a raylib `Mesh`.
 ///
-/// Every vertex has a position, texture coordinates, a normal and a color. Without
-/// `index` calls the vertices form triangles three at a time.
+/// Every vertex can carry a position, texture coordinates, a normal and a color; disable
+/// optional attributes (`texcoords`, `normals`, `colors`) before adding vertices to save
+/// memory. Without `triangle` / `quad` calls the vertices form triangles three at a time.
 ///
 /// ```valk
 /// let builder = raylib.MeshBuilder{}
@@ -14,13 +15,19 @@ use valk.mem
 /// defer raylib.unload_mesh(mesh)
 /// ```
 + class MeshBuilder {
-    /// Whether vertices keep their normal. Turn it off for a shader that does not use
-    /// normals: the mesh gets none, and a third less memory.
+    /// Whether vertices keep their normal. Turn it off before adding vertices for a shader
+    /// that does not use normals.
     + normals: bool (true)
+    /// Whether vertices keep their texture coordinates. Turn it off before adding vertices
+    /// when UVs are not needed.
+    + texcoords: bool (true)
+    /// Whether vertices keep their per-vertex color. Turn it off before adding vertices
+    /// when vertex colors are not needed.
+    + colors: bool (true)
     ~ positions: Array[f32] (.{})
-    ~ texcoords: Array[f32] (.{})
+    ~ texcoord_values: Array[f32] (.{})
     ~ normal_values: Array[f32] (.{})
-    ~ colors: Array[u8] (.{})
+    ~ color_values: Array[u8] (.{})
     ~ indices: Array[u16] (.{})
 
     /// The number of vertices added so far.
@@ -28,40 +35,81 @@ use valk.mem
         return this.positions.length / 3
     }
 
+    /// The number of indices added so far.
+    + get index_count: uint {
+        return this.indices.length
+    }
+
+    /// Pre-allocates internal arrays for at least `vertices` vertices and `indices` indices,
+    /// avoiding repeated reallocations when building large meshes.
+    + fn reserve(vertices: uint, indices: uint (0)) {
+        let pos_len = vertices.checked_multiply(3) ! panic("MeshBuilder.reserve: vertex count overflows")
+        this.positions.increase_size(pos_len)
+        if this.texcoords {
+            let uv_len = vertices.checked_multiply(2) ! panic("MeshBuilder.reserve: vertex count overflows")
+            this.texcoord_values.increase_size(uv_len)
+        }
+        if this.normals {
+            this.normal_values.increase_size(pos_len)
+        }
+        if this.colors {
+            let col_len = vertices.checked_multiply(4) ! panic("MeshBuilder.reserve: vertex count overflows")
+            this.color_values.increase_size(col_len)
+        }
+        if indices > 0 {
+            this.indices.increase_size(indices)
+        }
+    }
+
     /// Adds a vertex and returns its index.
+    ///
+    /// Panics if `normals`, `texcoords`, or `colors` was toggled after vertices were already added.
     + fn vertex(position: Vector3, uv: Vector2, normal: Vector3, color: Color) uint {
         let index = this.vertex_count
+        this.check_attribute_invariants(index)
         this.positions.append(position.x)
         this.positions.append(position.y)
         this.positions.append(position.z)
-        this.texcoords.append(uv.x)
-        this.texcoords.append(uv.y)
+        if this.texcoords {
+            this.texcoord_values.append(uv.x)
+            this.texcoord_values.append(uv.y)
+        }
         if this.normals {
             this.normal_values.append(normal.x)
             this.normal_values.append(normal.y)
             this.normal_values.append(normal.z)
         }
-        this.colors.append(color.r)
-        this.colors.append(color.g)
-        this.colors.append(color.b)
-        this.colors.append(color.a)
+        if this.colors {
+            this.color_values.append(color.r)
+            this.color_values.append(color.g)
+            this.color_values.append(color.b)
+            this.color_values.append(color.a)
+        }
         return index
     }
 
     /// Adds a triangle of vertices that were added before, by index. A mesh built with
-    /// indices can only have 65536 vertices.
+    /// indices can only have 65536 vertices; panics if any index exceeds 65535.
     + fn triangle(a: uint, b: uint, c: uint) {
+        let max = u16.$max.to(uint)
+        if a > max || b > max || c > max : panic("MeshBuilder: triangle index exceeds 65535")
         this.indices.append(a.to(u16))
         this.indices.append(b.to(u16))
         this.indices.append(c.to(u16))
     }
 
+    /// Adds a quad as two triangles `(a, b, c)` and `(a, c, d)`. Panics if any index exceeds 65535.
+    + fn quad(a: uint, b: uint, c: uint, d: uint) {
+        this.triangle(a, b, c)
+        this.triangle(a, c, d)
+    }
+
     /// Removes every vertex and index, keeping the memory for the next mesh.
     + fn clear() {
         this.positions.clear()
-        this.texcoords.clear()
+        this.texcoord_values.clear()
         this.normal_values.clear()
-        this.colors.clear()
+        this.color_values.clear()
         this.indices.clear()
     }
 
@@ -73,10 +121,12 @@ use valk.mem
     /// frees it after the upload: the mesh still draws and unloads, but its vertices can no
     /// longer be read, e.g. by `get_mesh_bounding_box`.
     ///
-    /// Panics when indices name a vertex that was not added, or when an indexed mesh has
-    /// more than 65536 vertices.
+    /// Panics when indices name a vertex that was not added, when an indexed mesh has
+    /// more than 65536 vertices, or when attribute flags were toggled after adding vertices.
     + fn build(upload: bool (true), dynamic: bool (false), keep_data: bool (true)) Mesh {
         let count = this.vertex_count
+        this.check_attribute_invariants(count)
+        if count > i32.$max.to(uint) : panic("MeshBuilder: vertex count exceeds i32 max")
         let indexed = this.indices.length > 0
         if indexed {
             if count > 65536 : panic("MeshBuilder: an indexed mesh can have at most 65536 vertices")
@@ -84,42 +134,158 @@ use valk.mem
                 if index.to(uint) >= count : panic("MeshBuilder: index " + index + " names no vertex")
             }
         }
+        let tri_count = indexed ? this.indices.length / 3 : count / 3
+        if tri_count > i32.$max.to(uint) : panic("MeshBuilder: triangle count exceeds i32 max")
         let mesh = Mesh{
             vertex_count: count.to(i32)
-            triangle_count: (indexed ? this.indices.length / 3 : count / 3).to(i32)
+            triangle_count: tri_count.to(i32)
             vertices: copy_to_raylib[f32](this.positions)
-            texcoords: copy_to_raylib[f32](this.texcoords)
-            normals: copy_to_raylib[f32](this.normal_values)
-            colors: copy_to_raylib[u8](this.colors)
+            texcoords: this.texcoords ? copy_to_raylib[f32](this.texcoord_values) : null
+            normals: this.normals ? copy_to_raylib[f32](this.normal_values) : null
+            colors: this.colors ? copy_to_raylib[u8](this.color_values) : null
             indices: indexed ? copy_to_raylib[u16](this.indices) : null
         }
-        if upload {
-            mesh.upload(dynamic)
-            if !keep_data {
-                @unsafe
-                MemFree(mesh.vertices)
-                MemFree(mesh.texcoords)
-                MemFree(mesh.normals)
-                MemFree(mesh.colors)
-                MemFree(mesh.indices)
-                mesh.vertices = null
-                mesh.texcoords = null
-                mesh.normals = null
-                mesh.colors = null
-                mesh.indices = null
-            }
-        }
-        return mesh
+        return finish_mesh(mesh, upload, dynamic, keep_data)
     }
+
+    - fn check_attribute_invariants(count: uint) {
+        let expected_uv = this.texcoords ? count * 2 : 0
+        let expected_norm = this.normals ? count * 3 : 0
+        let expected_col = this.colors ? count * 4 : 0
+        if this.texcoord_values.length != expected_uv || this.normal_values.length != expected_norm || this.color_values.length != expected_col {
+            panic("MeshBuilder: cannot toggle attribute flags after adding vertices; call clear() first")
+        }
+    }
+}
+
+/// Builds a raylib `Mesh` directly from vertex attribute slices without intermediate `MeshBuilder`
+/// arrays. Non-empty optional slices (`texcoords`, `normals`, `colors`) must match `positions.length`.
+///
+/// Free the returned mesh with `unload_mesh`, or through `unload_model` once a model owns it.
+/// Panics on mismatched attribute lengths, non-multiple-of-3 index counts, out-of-range indices,
+/// or counts exceeding raylib limits.
++ fn mesh_from_slices(
+    positions: local &[Vector3],
+    texcoords: local &[Vector2] ([Vector2]{}),
+    normals: local &[Vector3] ([Vector3]{}),
+    colors: local &[Color] ([Color]{}),
+    indices: local &[u16] ([u16]{}),
+    upload: bool (true),
+    dynamic: bool (false),
+    keep_data: bool (true)
+) Mesh {
+    let count = positions.length
+    if count > i32.$max.to(uint) : panic("mesh_from_slices: vertex count exceeds i32 max")
+    if texcoords.length > 0 && texcoords.length != count : panic("mesh_from_slices: texcoords length must match positions")
+    if normals.length > 0 && normals.length != count : panic("mesh_from_slices: normals length must match positions")
+    if colors.length > 0 && colors.length != count : panic("mesh_from_slices: colors length must match positions")
+
+    let indexed = indices.length > 0
+    if indexed {
+        if indices.length % 3 != 0 : panic("mesh_from_slices: indices length must be a multiple of 3")
+        if count > 65536 : panic("mesh_from_slices: an indexed mesh can have at most 65536 vertices")
+        each indices as index {
+            if index.to(uint) >= count : panic("mesh_from_slices: index " + index + " names no vertex")
+        }
+    }
+    let tri_count = indexed ? indices.length / 3 : count / 3
+    if tri_count > i32.$max.to(uint) : panic("mesh_from_slices: triangle count exceeds i32 max")
+
+    let mesh = Mesh{
+        vertex_count: count.to(i32)
+        triangle_count: tri_count.to(i32)
+        vertices: copy_to_raylib[Vector3](positions)
+        texcoords: texcoords.length > 0 ? copy_to_raylib[Vector2](texcoords) : null
+        normals: normals.length > 0 ? copy_to_raylib[Vector3](normals) : null
+        colors: colors.length > 0 ? copy_to_raylib[Color](colors) : null
+        indices: indexed ? copy_to_raylib[u16](indices) : null
+    }
+    return finish_mesh(mesh, upload, dynamic, keep_data)
+}
+
+fn finish_mesh(mesh: Mesh, upload: bool, dynamic: bool, keep_data: bool) Mesh {
+    if upload && mesh.vertex_count > 0 {
+        mesh.upload(dynamic)
+        if !keep_data {
+            @unsafe
+            MemFree(mesh.vertices)
+            MemFree(mesh.texcoords)
+            MemFree(mesh.normals)
+            MemFree(mesh.colors)
+            MemFree(mesh.indices)
+            mesh.vertices = null
+            mesh.texcoords = null
+            mesh.normals = null
+            mesh.colors = null
+            mesh.indices = null
+        }
+    }
+    return mesh
 }
 
 // raylib frees mesh data with its own allocator, so it is copied into memory from there
 fn copy_to_raylib[T](values: local &[T]) ?ptr {
-    let bytes = values.length * size_of(T)
-    if bytes == 0 : return null
+    if values.length == 0 : return null
+    let bytes = values.length.checked_multiply(size_of(T)) ! panic("raylib mesh buffer size overflows")
+    if bytes > u32.$max.to(uint) : panic("raylib mesh buffer exceeds 4 GiB allocation limit")
     let out = MemAlloc(bytes.to(u32))
     if !isset(out) : panic("raylib could not allocate " + bytes + " bytes")
     @unsafe
     mem.copy_bytes(values.data, out, bytes)
     return out
+}
+
+extend Mesh {
+    /// Updates vertex positions in the mesh's GPU buffer in place, starting at vertex `offset`.
+    ///
+    /// Panics if the mesh's vertex buffer is not uploaded or `offset + vertices.length > vertex_count`.
+    + fn update_vertices(vertices: local &[Vector3], offset: uint (0)) {
+        update_mesh_vbo[Vector3](this[0], 0, this.vertex_count < 0 ? 0 : this.vertex_count.to(uint), vertices, offset, "update_vertices")
+    }
+
+    /// Updates vertex texture coordinates in the mesh's GPU buffer in place, starting at vertex `offset`.
+    ///
+    /// Panics if the mesh's texcoord buffer is not uploaded or `offset + texcoords.length > vertex_count`.
+    + fn update_texcoords(texcoords: local &[Vector2], offset: uint (0)) {
+        update_mesh_vbo[Vector2](this[0], 1, this.vertex_count < 0 ? 0 : this.vertex_count.to(uint), texcoords, offset, "update_texcoords")
+    }
+
+    /// Updates vertex normals in the mesh's GPU buffer in place, starting at vertex `offset`.
+    ///
+    /// Panics if the mesh's normal buffer is not uploaded or `offset + normals.length > vertex_count`.
+    + fn update_normals(normals: local &[Vector3], offset: uint (0)) {
+        update_mesh_vbo[Vector3](this[0], 2, this.vertex_count < 0 ? 0 : this.vertex_count.to(uint), normals, offset, "update_normals")
+    }
+
+    /// Updates vertex colors in the mesh's GPU buffer in place, starting at vertex `offset`.
+    ///
+    /// Panics if the mesh's color buffer is not uploaded or `offset + colors.length > vertex_count`.
+    + fn update_colors(colors: local &[Color], offset: uint (0)) {
+        update_mesh_vbo[Color](this[0], 3, this.vertex_count < 0 ? 0 : this.vertex_count.to(uint), colors, offset, "update_colors")
+    }
+
+    /// Updates vertex indices in the mesh's GPU element buffer in place, starting at index `offset`.
+    ///
+    /// Panics if the mesh's index buffer is not uploaded or `offset + indices.length > triangle_count * 3`.
+    + fn update_indices(indices: local &[u16], offset: uint (0)) {
+        let max_indices = this.triangle_count <= 0 ? 0 : (this.triangle_count.to(uint).checked_multiply(3) ! panic("Mesh.update_indices: triangle count overflows"))
+        update_mesh_vbo[u16](this[0], 6, max_indices, indices, offset, "update_indices")
+    }
+}
+
+fn update_mesh_vbo[T](mesh: Mesh, vbo_index: i32, capacity: uint, values: local &[T], offset: uint, name: String) {
+    if !isset(mesh.vbo_id) : panic("Mesh." + name + ": mesh has not been uploaded to the GPU")
+    let vbo = @ptrv(mesh.vbo_id.@cast(*[u32]), u32, vbo_index.to(uint))
+    if vbo == 0 : panic("Mesh." + name + ": GPU buffer is not allocated for this attribute")
+    if offset > capacity || values.length > capacity - offset {
+        panic("Mesh." + name + ": update range exceeds mesh buffer capacity")
+    }
+    if values.length == 0 : return
+    let data_bytes = values.length.checked_multiply(size_of(T)) ! panic("Mesh." + name + ": byte size overflows")
+    let offset_bytes = offset.checked_multiply(size_of(T)) ! panic("Mesh." + name + ": byte offset overflows")
+    if data_bytes > i32.$max.to(uint) || offset_bytes > i32.$max.to(uint) {
+        panic("Mesh." + name + ": byte size or offset exceeds i32 max")
+    }
+    @unsafe
+    UpdateMeshBuffer(mesh, vbo_index, values.data, data_bytes.to(i32), offset_bytes.to(i32))
 }

@@ -525,6 +525,8 @@ Trace log level.
 + fn check_collision_recs(rec1: Rectangle, rec2: Rectangle) bool
 // Check collision between two spheres.
 + fn check_collision_spheres(center1: Vector3, radius1: f32, center2: Vector3, radius2: f32) bool
+// Detaches any active automation event list from raylib (`SetAutomationEventList(NULL)`).
++ fn clear_automation_event_list() void
 // Set background color (framebuffer clear color).
 + fn clear_background(color: Color) void
 // Clear window configuration state flags.
@@ -777,6 +779,12 @@ Trace log level.
 + fn export_image(image: Image, file_name: String) bool
 // Export image as code file defining an array of bytes, returns true on success.
 + fn export_image_as_code(image: Image, file_name: String) bool
+// Encodes `image` to an in-memory byte array in the requested format (e.g. `".png"`). Returns an empty array if encoding fails.
++ fn export_image_to_memory(image: Image, file_type: String) Array[u8]
+// Encodes `image` into a caller-provided byte slice `out`, copying up to `out.length` bytes and returning how many bytes were written (0 on failure).
++ fn export_image_to_memory_in(image: Image, file_type: String, out: local mut &[u8]) uint
+// Encodes `image` into a reusable `ByteBuffer` (appending bytes), returning how many bytes were written (0 on failure). Call `out.clear()` beforehand to reuse the buffer's storage.
++ fn export_image_to_memory_into(image: Image, file_type: String, out: ByteBuffer) uint
 // Export mesh data to file, returns true on success.
 + fn export_mesh(mesh: Mesh, file_name: String) bool
 // Export mesh as code file (.h) defining multiple arrays of vertex attributes.
@@ -1143,28 +1151,52 @@ Trace log level.
 + fn load_dropped_files() FilePathList
 // Load font from file into GPU memory (VRAM).
 + fn load_font(file_name: String) Font
+// Loads glyph data from an in-memory font buffer (e.g. TTF/OTF bytes) into a safe owned `FontGlyphs` handle. Free the returned handle with `.unload()`.
++ fn load_font_data(data: local &[u8], font_size: i32, codepoints: local &[i32] ([i32]{}), font_type: FontType (.default)) FontGlyphs
 // Load font from file with extended parameters, use NULL for codepoints and 0 for codepointCount to load the default character set, font size is provided in pixels height.
 + fn load_font_ex(file_name: String, font_size: i32, codepoints: local &[i32]) Font
 // Load font from Image (XNA style).
 + fn load_font_from_image(image: Image, key: Color, first_char: i32) Font
+// Loads a font from an in-memory buffer (e.g. `".ttf"`, `".otf"`). Pass an empty `codepoints` slice (the default) to load raylib's default character set.
++ fn load_font_from_memory(file_type: String, data: local &[u8], font_size: i32, codepoints: local &[i32] ([i32]{})) Font
+// Loads a font from a file at `font_size` pixels height using raylib's default character set.
++ fn load_font_size(file_name: String, font_size: i32) Font
 // Load image from file into CPU memory (RAM).
 + fn load_image(file_name: String) Image
-// Every pixel of an image as a color, row by row.
+// Loads an animated image sequence (e.g. GIF) from a file.
++ fn load_image_anim(file_name: String) ImageAnim
+// Loads an animated image sequence from an in-memory buffer. `file_type` is e.g. `".gif"`. Panics if `data.length` exceeds `i32.$max`.
++ fn load_image_anim_from_memory(file_type: String, data: local &[u8]) ImageAnim
+// Every pixel of an image as a color, row by row. Returns an empty array when the image has no data or non-positive dimensions.
 + fn load_image_colors(image: Image) Array[Color]
+// Copies up to `out.length` pixels of `image` into `out` as RGBA colors, returning how many pixels were written.
++ fn load_image_colors_in(image: Image, out: local mut &[Color]) uint
+// Loads an image from an in-memory buffer. `file_type` is the extension, e.g. `".png"`. Panics if `data.length` exceeds `i32.$max`.
++ fn load_image_from_memory(file_type: String, data: local &[u8]) Image
 // Load image from screen buffer and (screenshot).
 + fn load_image_from_screen() Image
 // Load image from GPU texture data.
 + fn load_image_from_texture(texture: Texture) Image
+// Extracts up to `max_palette_size` distinct colors from `image`.
++ fn load_image_palette(image: Image, max_palette_size: i32) Array[Color]
+// Extracts up to `out.length` distinct colors from `image` into `out`, returning how many colors were written.
++ fn load_image_palette_in(image: Image, out: local mut &[Color]) uint
 // Load image from RAW file data.
 + fn load_image_raw(file_name: String, width: i32, height: i32, format: PixelFormat, header_size: i32) Image
 // Load default material (Supports: DIFFUSE, SPECULAR, NORMAL maps).
 + fn load_material_default() Material
+// Loads materials from a model file (e.g. `.mtl`, `.iqm`) into a safe owned `MaterialList` handle. Free the returned handle with `.unload()`.
++ fn load_materials(file_name: String) MaterialList
 // Load model from files (meshes and materials).
 + fn load_model(file_name: String) Model
+// Loads skeletal animations from a model file (e.g. `.glb`, `.gltf`, `.iqm`, `.m3d`). Free the returned handle with `.unload()`.
++ fn load_model_animations(file_name: String) ModelAnimations
 // Load model from generated mesh (default material).
 + fn load_model_from_mesh(mesh: Mesh) Model
 // Load music stream from file.
 + fn load_music_stream(file_name: String) Music
+// Loads a `Music` stream from an in-memory buffer (e.g. `".ogg"`, `".mp3"`, `".wav"`). Note: raylib reads from `data` while streaming; keep the backing buffer alive until `unload_music_stream`. Panics if `data.length` exceeds `i32.$max`.
++ fn load_music_stream_from_memory(file_type: String, data: local &[u8]) Music
 // Load texture for rendering (framebuffer).
 + fn load_render_texture(width: i32, height: i32) RenderTexture
 // Load shader from files and bind default locations.
@@ -1187,14 +1219,24 @@ Trace log level.
 + fn load_vr_stereo_config(device: VrDeviceInfo) VrStereoConfig
 // Load wave data from file.
 + fn load_wave(file_name: String) Wave
+// Loads a `Wave` from an in-memory buffer. `file_type` is the extension, e.g. `".wav"`. Panics if `data.length` exceeds `i32.$max`.
++ fn load_wave_from_memory(file_type: String, data: local &[u8]) Wave
+// Extracts all samples from `wave` as normalized 32-bit floats (`frame_count * channels` values).
++ fn load_wave_samples(wave: Wave) Array[f32]
+// Copies up to `out.length` normalized 32-bit float samples from `wave` into `out`, returning how many samples were written.
++ fn load_wave_samples_in(wave: Wave, out: local mut &[f32]) uint
 // Create directories (including full path requested), returns 0 on success.
 + fn make_directory(dir_path: String) i32
 // Set window state: maximized, if resizable.
 + fn maximize_window() void
 // Measure string width for default font.
 + fn measure_text(text: String, font_size: i32) i32
+// Measure string size for an existing array of codepoints for Font.
++ fn measure_text_codepoints(font: Font, codepoints: local &[i32], font_size: f32, spacing: f32) Vector2
 // Measure string size for Font.
 + fn measure_text_ex(font: Font, text: String, font_size: f32, spacing: f32) Vector2
+// Builds a raylib `Mesh` directly from vertex attribute slices without intermediate `MeshBuilder` arrays. Non-empty optional slices (`texcoords`, `normals`, `colors`) must match `positions.length`.
++ fn mesh_from_slices(positions: local &[Vector3], texcoords: local &[Vector2] ([Vector2]{}), normals: local &[Vector3] ([Vector3]{}), colors: local &[Color] ([Color]{}), indices: local &[u16] ([u16]{}), upload: bool (true), dynamic: bool (false), keep_data: bool (true)) Mesh
 // Set window state: minimized, if resizable.
 + fn minimize_window() void
 // Open URL with default system browser (if available).
@@ -1341,8 +1383,6 @@ Trace log level.
 + fn unload_dropped_files(files: FilePathList) void
 // Unload font from GPU memory (VRAM).
 + fn unload_font(font: Font) void
-// Unload font chars info data (RAM).
-+ fn unload_font_data(glyphs: local &[GlyphInfo]) void
 // Unload image from CPU memory (RAM).
 + fn unload_image(image: Image) void
 // Unload material from GPU memory (VRAM).
@@ -1351,8 +1391,6 @@ Trace log level.
 + fn unload_mesh(mesh: Mesh) void
 // Unload model (including meshes) from memory (RAM and/or VRAM).
 + fn unload_model(model: Model) void
-// Unload animation array data.
-+ fn unload_model_animations(animations: local &[ModelAnimation]) void
 // Unload music stream.
 + fn unload_music_stream(music: Music) void
 // Unload render texture from GPU memory (VRAM).
@@ -1369,14 +1407,34 @@ Trace log level.
 + fn unload_vr_stereo_config(config: VrStereoConfig) void
 // Unload wave data.
 + fn unload_wave(wave: Wave) void
+// Feeds raw PCM bytes into an `AudioStream` (8, 16, or 32 bit). Panics if the stream is uninitialized, has an unsupported bit depth, or `data.length` is not frame-aligned.
++ fn update_audio_stream_bytes(stream: AudioStream, data: local &[u8]) void
+// Feeds 32-bit float PCM samples into a 32-bit `AudioStream`. Panics if the stream is uninitialized, not 32-bit, or `samples.length` is not frame-aligned.
++ fn update_audio_stream_f32(stream: AudioStream, samples: local &[f32]) void
+// Feeds signed 16-bit PCM samples into a 16-bit `AudioStream`. Panics if the stream is uninitialized, not 16-bit, or `samples.length` is not frame-aligned.
++ fn update_audio_stream_i16(stream: AudioStream, samples: local &[i16]) void
 // Update model animation pose (vertex buffers and bone matrices).
 + fn update_model_animation(model: Model, anim: ModelAnimation, frame: f32) void
 // Update model animation pose, blending two animations.
 + fn update_model_animation_ex(model: Model, anim_a: ModelAnimation, frame_a: f32, anim_b: ModelAnimation, frame_b: f32, blend: f32) void
 // Updates buffers for music streaming.
 + fn update_music_stream(music: Music) void
-// Replaces the pixels of an RGBA texture (`PixelFormat.uncompressed_r8g8b8a8`), row by row. Panics when the texture has another format or `pixels` is not `width * height` long.
+// Replaces the buffer of a 32-bit float `Sound` with `samples` (interleaved by channel). Panics if the sound is uninitialized, not 32-bit, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound(sound: Sound, samples: local &[f32]) void
+// Replaces the raw PCM buffer of a `Sound` (8, 16, or 32 bit). Panics if the sound is uninitialized, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound_bytes(sound: Sound, data: local &[u8]) void
+// Replaces the buffer of a 32-bit float `Sound` with `samples`. Panics if the sound is uninitialized, not 32-bit, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound_f32(sound: Sound, samples: local &[f32]) void
+// Replaces the buffer of a 16-bit `Sound` with `samples`. Panics if the sound is uninitialized, not 16-bit, misaligned, or exceeds `sound.frame_count`.
++ fn update_sound_i16(sound: Sound, samples: local &[i16]) void
+// Replaces the pixels of an RGBA texture (`PixelFormat.uncompressed_r8g8b8a8`), row by row. Panics when the texture is invalid, has another format, or `pixels` is not `width * height` long.
 + fn update_texture(texture: Texture, pixels: local &[Color]) void
+// Replaces the raw pixel bytes of a texture of any `PixelFormat`. Validates that `pixels.length` matches `get_pixel_data_size(width, height, format)`.
++ fn update_texture_bytes(texture: Texture, pixels: local &[u8]) void
+// Updates a sub-rectangle of an RGBA texture (`PixelFormat.uncompressed_r8g8b8a8`) in place. Panics when the texture is invalid, has another format, `rec` is out of bounds, or `pixels` is not `rec.width * rec.height` long.
++ fn update_texture_rec(texture: Texture, rec: Rectangle, pixels: local &[Color]) void
+// Updates a sub-rectangle of a texture of any `PixelFormat` using raw pixel bytes. Validates that `rec` fits in the texture and `pixels.length` matches `get_pixel_data_size`.
++ fn update_texture_rec_bytes(texture: Texture, rec: Rectangle, pixels: local &[u8]) void
 // Wait for some time (halt program execution).
 + fn wait_time(seconds: f64) void
 // Copy a wave to a new wave.
@@ -1472,6 +1530,10 @@ Check collision between two rectangles.
 ### check_collision_spheres
 
 Check collision between two spheres.
+
+### clear_automation_event_list
+
+Detaches any active automation event list from raylib (`SetAutomationEventList(NULL)`).
 
 ### clear_background
 
@@ -1977,6 +2039,21 @@ Export image data to file, returns true on success.
 
 Export image as code file defining an array of bytes, returns true on success.
 
+### export_image_to_memory
+
+Encodes `image` to an in-memory byte array in the requested format (e.g. `".png"`).
+Returns an empty array if encoding fails.
+
+### export_image_to_memory_in
+
+Encodes `image` into a caller-provided byte slice `out`, copying up to `out.length` bytes
+and returning how many bytes were written (0 on failure).
+
+### export_image_to_memory_into
+
+Encodes `image` into a reusable `ByteBuffer` (appending bytes), returning how many bytes
+were written (0 on failure). Call `out.clear()` beforehand to reuse the buffer's storage.
+
 ### export_mesh
 
 Export mesh data to file, returns true on success.
@@ -2148,6 +2225,8 @@ Get the file count in a directory.
 ### get_directory_file_count_ex
 
 Get the file count in a directory with extension filtering and recursive directory scan. Use 'DIR' in the filter string to include directories in the result.
+
+An empty string matches all entries.
 
 ### get_directory_path
 
@@ -2693,6 +2772,8 @@ Load audio stream (to stream raw audio pcm data).
 
 Load automation events list from file, NULL for empty list, capacity = MAX_AUTOMATION_EVENTS.
 
+An empty string creates an empty automation event list.
+
 ### load_directory_files
 
 Load directory filepaths, files and directories, no subdirs scan.
@@ -2700,6 +2781,8 @@ Load directory filepaths, files and directories, no subdirs scan.
 ### load_directory_files_ex
 
 Load directory filepaths with extension filtering and subdir scan; some filters available: "*.*", "FILES*", "DIRS*".
+
+An empty string matches all entries.
 
 ### load_dropped_files
 
@@ -2709,6 +2792,11 @@ Load dropped filepaths.
 
 Load font from file into GPU memory (VRAM).
 
+### load_font_data
+
+Loads glyph data from an in-memory font buffer (e.g. TTF/OTF bytes) into a safe owned `FontGlyphs` handle.
+Free the returned handle with `.unload()`.
+
 ### load_font_ex
 
 Load font from file with extended parameters, use NULL for codepoints and 0 for codepointCount to load the default character set, font size is provided in pixels height.
@@ -2717,13 +2805,45 @@ Load font from file with extended parameters, use NULL for codepoints and 0 for 
 
 Load font from Image (XNA style).
 
+### load_font_from_memory
+
+Loads a font from an in-memory buffer (e.g. `".ttf"`, `".otf"`).
+Pass an empty `codepoints` slice (the default) to load raylib's default character set.
+
+### load_font_size
+
+Loads a font from a file at `font_size` pixels height using raylib's default character set.
+
 ### load_image
 
 Load image from file into CPU memory (RAM).
 
+### load_image_anim
+
+Loads an animated image sequence (e.g. GIF) from a file.
+
+### load_image_anim_from_memory
+
+Loads an animated image sequence from an in-memory buffer. `file_type` is e.g. `".gif"`.
+Panics if `data.length` exceeds `i32.$max`.
+
 ### load_image_colors
 
 Every pixel of an image as a color, row by row.
+Returns an empty array when the image has no data or non-positive dimensions.
+
+### load_image_colors_in
+
+Copies up to `out.length` pixels of `image` into `out` as RGBA colors, returning how many
+pixels were written.
+
+For `PixelFormat.uncompressed_r8g8b8a8` images this copies directly from `image.data` with
+zero heap allocations.
+
+### load_image_from_memory
+
+Loads an image from an in-memory buffer. `file_type` is the extension, e.g. `".png"`.
+Panics if `data.length` exceeds `i32.$max`.
 
 ### load_image_from_screen
 
@@ -2733,6 +2853,15 @@ Load image from screen buffer and (screenshot).
 
 Load image from GPU texture data.
 
+### load_image_palette
+
+Extracts up to `max_palette_size` distinct colors from `image`.
+
+### load_image_palette_in
+
+Extracts up to `out.length` distinct colors from `image` into `out`, returning how many
+colors were written.
+
 ### load_image_raw
 
 Load image from RAW file data.
@@ -2741,9 +2870,19 @@ Load image from RAW file data.
 
 Load default material (Supports: DIFFUSE, SPECULAR, NORMAL maps).
 
+### load_materials
+
+Loads materials from a model file (e.g. `.mtl`, `.iqm`) into a safe owned `MaterialList` handle.
+Free the returned handle with `.unload()`.
+
 ### load_model
 
 Load model from files (meshes and materials).
+
+### load_model_animations
+
+Loads skeletal animations from a model file (e.g. `.glb`, `.gltf`, `.iqm`, `.m3d`).
+Free the returned handle with `.unload()`.
 
 ### load_model_from_mesh
 
@@ -2752,6 +2891,12 @@ Load model from generated mesh (default material).
 ### load_music_stream
 
 Load music stream from file.
+
+### load_music_stream_from_memory
+
+Loads a `Music` stream from an in-memory buffer (e.g. `".ogg"`, `".mp3"`, `".wav"`).
+Note: raylib reads from `data` while streaming; keep the backing buffer alive until `unload_music_stream`.
+Panics if `data.length` exceeds `i32.$max`.
 
 ### load_render_texture
 
@@ -2801,6 +2946,22 @@ Load VR stereo config for VR simulator device parameters.
 
 Load wave data from file.
 
+### load_wave_from_memory
+
+Loads a `Wave` from an in-memory buffer. `file_type` is the extension, e.g. `".wav"`.
+Panics if `data.length` exceeds `i32.$max`.
+
+### load_wave_samples
+
+Extracts all samples from `wave` as normalized 32-bit floats (`frame_count * channels` values).
+
+### load_wave_samples_in
+
+Copies up to `out.length` normalized 32-bit float samples from `wave` into `out`, returning
+how many samples were written.
+
+For 32-bit float waves this copies directly from `wave.data` with zero heap allocations.
+
 ### make_directory
 
 Create directories (including full path requested), returns 0 on success.
@@ -2813,9 +2974,22 @@ Set window state: maximized, if resizable.
 
 Measure string width for default font.
 
+### measure_text_codepoints
+
+Measure string size for an existing array of codepoints for Font.
+
 ### measure_text_ex
 
 Measure string size for Font.
+
+### mesh_from_slices
+
+Builds a raylib `Mesh` directly from vertex attribute slices without intermediate `MeshBuilder`
+arrays. Non-empty optional slices (`texcoords`, `normals`, `colors`) must match `positions.length`.
+
+Free the returned mesh with `unload_mesh`, or through `unload_model` once a model owns it.
+Panics on mismatched attribute lengths, non-multiple-of-3 index counts, out-of-range indices,
+or counts exceeding raylib limits.
 
 ### minimize_window
 
@@ -3109,10 +3283,6 @@ Unload dropped filepaths.
 
 Unload font from GPU memory (VRAM).
 
-### unload_font_data
-
-Unload font chars info data (RAM).
-
 ### unload_image
 
 Unload image from CPU memory (RAM).
@@ -3128,10 +3298,6 @@ Unload mesh data from CPU and GPU.
 ### unload_model
 
 Unload model (including meshes) from memory (RAM and/or VRAM).
-
-### unload_model_animations
-
-Unload animation array data.
 
 ### unload_music_stream
 
@@ -3165,6 +3331,21 @@ Unload VR stereo config.
 
 Unload wave data.
 
+### update_audio_stream_bytes
+
+Feeds raw PCM bytes into an `AudioStream` (8, 16, or 32 bit).
+Panics if the stream is uninitialized, has an unsupported bit depth, or `data.length` is not frame-aligned.
+
+### update_audio_stream_f32
+
+Feeds 32-bit float PCM samples into a 32-bit `AudioStream`.
+Panics if the stream is uninitialized, not 32-bit, or `samples.length` is not frame-aligned.
+
+### update_audio_stream_i16
+
+Feeds signed 16-bit PCM samples into a 16-bit `AudioStream`.
+Panics if the stream is uninitialized, not 16-bit, or `samples.length` is not frame-aligned.
+
 ### update_model_animation
 
 Update model animation pose (vertex buffers and bone matrices).
@@ -3177,10 +3358,46 @@ Update model animation pose, blending two animations.
 
 Updates buffers for music streaming.
 
+### update_sound
+
+Replaces the buffer of a 32-bit float `Sound` with `samples` (interleaved by channel).
+Panics if the sound is uninitialized, not 32-bit, misaligned, or exceeds `sound.frame_count`.
+
+### update_sound_bytes
+
+Replaces the raw PCM buffer of a `Sound` (8, 16, or 32 bit).
+Panics if the sound is uninitialized, misaligned, or exceeds `sound.frame_count`.
+
+### update_sound_f32
+
+Replaces the buffer of a 32-bit float `Sound` with `samples`.
+Panics if the sound is uninitialized, not 32-bit, misaligned, or exceeds `sound.frame_count`.
+
+### update_sound_i16
+
+Replaces the buffer of a 16-bit `Sound` with `samples`.
+Panics if the sound is uninitialized, not 16-bit, misaligned, or exceeds `sound.frame_count`.
+
 ### update_texture
 
 Replaces the pixels of an RGBA texture (`PixelFormat.uncompressed_r8g8b8a8`), row by row.
-Panics when the texture has another format or `pixels` is not `width * height` long.
+Panics when the texture is invalid, has another format, or `pixels` is not `width * height` long.
+
+### update_texture_bytes
+
+Replaces the raw pixel bytes of a texture of any `PixelFormat`.
+Validates that `pixels.length` matches `get_pixel_data_size(width, height, format)`.
+
+### update_texture_rec
+
+Updates a sub-rectangle of an RGBA texture (`PixelFormat.uncompressed_r8g8b8a8`) in place.
+Panics when the texture is invalid, has another format, `rec` is out of bounds, or `pixels`
+is not `rec.width * rec.height` long.
+
+### update_texture_rec_bytes
+
+Updates a sub-rectangle of a texture of any `PixelFormat` using raw pixel bytes.
+Validates that `rec` fits in the texture and `pixels.length` matches `get_pixel_data_size`.
 
 ### wait_time
 
@@ -3273,6 +3490,17 @@ Event type (AutomationEventType).
     + count: u32
     // Events entries.
     + events: ?ptr
+
+    // Returns the event at `index`. Panics when `index` is out of bounds.
+    + fn get(index: uint) AutomationEvent
+    // The number of recorded events in this list.
+    + get length: uint
+    // Appends every recorded event into `out` and returns the number of events added.
+    + fn read_into(out: Array[AutomationEvent]) uint
+    // Sets this list as raylib's active recording destination (`SetAutomationEventList`).
+    + fn set_active() void
+    // Copies every recorded event into a new `Array[AutomationEvent]`.
+    + fn to_array() Array[AutomationEvent]
 }
 ```
 
@@ -3291,6 +3519,29 @@ Events entries count.
 #### events
 
 Events entries.
+
+#### get
+
+Returns the event at `index`. Panics when `index` is out of bounds.
+
+#### length
+
+The number of recorded events in this list.
+
+#### read_into
+
+Appends every recorded event into `out` and returns the number of events added.
+
+#### set_active
+
+Sets this list as raylib's active recording destination (`SetAutomationEventList`).
+
+Keep this list alive for the duration of recording and call `clear_automation_event_list()`
+before it goes out of scope.
+
+#### to_array
+
+Copies every recorded event into a new `Array[AutomationEvent]`.
 
 ```js
 // Bone, skeletal animation bone.
@@ -3437,10 +3688,18 @@ Update camera movement/rotation.
 
     // The same color with its alpha set: 0 is transparent, 1 opaque.
     + fn alpha(alpha: f32) Color
+    // True when all four RGBA channels match `other`.
+    + fn equals(other: Color) bool
+    // Linearly interpolates towards `to` by `amount` (`0..1`).
+    + fn lerp(to: Color, amount: f32) Color
     // An opaque color.
     + static fn rgb(r: u8, g: u8, b: u8) Color
     // A color with alpha.
     + static fn rgba(r: u8, g: u8, b: u8, a: u8) Color
+    // Multiplies this color with `tint`.
+    + fn tint(tint: Color) Color
+    // Converts this color to HSV (`x` hue in `[0, 360]`, `y` saturation, `z` value in `[0, 1]`).
+    + fn to_hsv() Vector3
 }
 ```
 
@@ -3468,6 +3727,14 @@ Color red value.
 
 The same color with its alpha set: 0 is transparent, 1 opaque.
 
+#### equals
+
+True when all four RGBA channels match `other`.
+
+#### lerp
+
+Linearly interpolates towards `to` by `amount` (`0..1`).
+
 #### rgb
 
 An opaque color.
@@ -3476,6 +3743,14 @@ An opaque color.
 
 A color with alpha.
 
+#### tint
+
+Multiplies this color with `tint`.
+
+#### to_hsv
+
+Converts this color to HSV (`x` hue in `[0, 360]`, `y` saturation, `z` value in `[0, 1]`).
+
 ```js
 // File path list.
 + struct FilePathList {
@@ -3483,6 +3758,15 @@ A color with alpha.
     + count: u32
     // Filepaths entries.
     + paths: ?ptr
+
+    // Returns the path at `index`. Panics when `index` is out of bounds.
+    + fn get(index: uint) String
+    // The number of paths in this list.
+    + get length: uint
+    // Appends every path into `out` and returns the number of paths added. Call `out.clear()` beforehand to reuse the array across calls.
+    + fn read_into(out: Array[String]) uint
+    // Copies every path into a new `Array[String]`.
+    + fn to_array() Array[String]
 }
 ```
 
@@ -3497,6 +3781,23 @@ Filepaths entries count.
 #### paths
 
 Filepaths entries.
+
+#### get
+
+Returns the path at `index`. Panics when `index` is out of bounds.
+
+#### length
+
+The number of paths in this list.
+
+#### read_into
+
+Appends every path into `out` and returns the number of paths added.
+Call `out.clear()` beforehand to reuse the array across calls.
+
+#### to_array
+
+Copies every path into a new `Array[String]`.
 
 ```js
 // Font, font texture and GlyphInfo array data.
@@ -3543,6 +3844,44 @@ Rectangles in texture for the glyphs.
 #### texture
 
 Texture atlas containing the glyphs.
+
+```js
+// Owned handle to glyph data returned by `load_font_data`. Always call `.unload()` when finished to free raylib's C allocation.
++ class FontGlyphs {
+    ~ count: i32
+    ~ data: ?ptr
+
+    // Returns a copy of the glyph at `index`. Panics when unloaded or out of bounds.
+    + fn get(index: uint) GlyphInfo
+    // True while this handle owns loaded glyph data.
+    + get is_valid: bool
+    // Number of loaded glyphs.
+    + get length: uint
+    // Frees the raylib-allocated glyph array. Safe to call more than once.
+    + fn unload() void
+}
+```
+
+### FontGlyphs
+
+Owned handle to glyph data returned by `load_font_data`.
+Always call `.unload()` when finished to free raylib's C allocation.
+
+#### get
+
+Returns a copy of the glyph at `index`. Panics when unloaded or out of bounds.
+
+#### is_valid
+
+True while this handle owns loaded glyph data.
+
+#### length
+
+Number of loaded glyphs.
+
+#### unload
+
+Frees the raylib-allocated glyph array. Safe to call more than once.
 
 ```js
 // GlyphInfo, font characters glyphs info.
@@ -3676,6 +4015,8 @@ Character value (Unicode).
     + fn flip_vertical() void
     // Compute all mipmap levels for a provided image.
     + fn gen_mipmaps() void
+    // Apply custom square convolution kernel to image.
+    + fn kernel_convolution(kernel: local &[f32]) void
     // Resize image (Bicubic scaling algorithm).
     + fn resize(new_width: i32, new_height: i32) void
     // Resize canvas and fill with color.
@@ -3873,6 +4214,10 @@ Flip image vertically.
 
 Compute all mipmap levels for a provided image.
 
+#### kernel_convolution
+
+Apply custom square convolution kernel to image.
+
 #### resize
 
 Resize image (Bicubic scaling algorithm).
@@ -3902,6 +4247,29 @@ Rotate image clockwise 90deg.
 Convert image to POT (power-of-two).
 
 ```js
+// An animated image sequence returned by `load_image_anim` / `load_image_anim_from_memory`. Free `image` with `unload_image(anim.image)` when done.
++ struct ImageAnim {
+    // Number of frames in the sequence.
+    + frames: i32
+    // Image containing all frames stacked vertically in `image.data`.
+    + image: Image
+}
+```
+
+### ImageAnim
+
+An animated image sequence returned by `load_image_anim` / `load_image_anim_from_memory`.
+Free `image` with `unload_image(anim.image)` when done.
+
+#### frames
+
+Number of frames in the sequence.
+
+#### image
+
+Image containing all frames stacked vertically in `image.data`.
+
+```js
 // Material, includes shader and maps.
 + struct Material {
     // Material maps array (MAX_MATERIAL_MAPS).
@@ -3911,8 +4279,14 @@ Convert image to POT (power-of-two).
     // Material shader.
     + shader: Shader
 
+    // Returns a copy of one of the material's maps. Panics when `maps` is null or `map` is out of range.
+    + fn map(map: MaterialMapIndex) MaterialMap
+    // Sets the color of one of the material's maps. Does nothing when `maps` is null or `map` is out of range.
+    + fn set_color(map: MaterialMapIndex, color: Color) void
     // Set texture for a material map type (MATERIAL_MAP_DIFFUSE, MATERIAL_MAP_SPECULAR...).
     + fn set_texture(map_type: MaterialMapIndex, texture: Texture) void
+    // Sets the scalar value (e.g. metalness or roughness) of one of the material's maps. Does nothing when `maps` is null or `map` is out of range.
+    + fn set_value(map: MaterialMapIndex, value: f32) void
 }
 ```
 
@@ -3932,9 +4306,84 @@ Material generic parameters (if required).
 
 Material shader.
 
+#### map
+
+Returns a copy of one of the material's maps. Panics when `maps` is null or `map` is out of range.
+
+#### set_color
+
+Sets the color of one of the material's maps. Does nothing when `maps` is null or `map` is out of range.
+
 #### set_texture
 
 Set texture for a material map type (MATERIAL_MAP_DIFFUSE, MATERIAL_MAP_SPECULAR...).
+
+#### set_value
+
+Sets the scalar value (e.g. metalness or roughness) of one of the material's maps.
+Does nothing when `maps` is null or `map` is out of range.
+
+```js
+// Owned handle to materials returned by `load_materials`. Always call `.unload()` when finished to free every material and raylib's C array.
++ class MaterialList {
+    ~ count: i32
+    ~ data: ?ptr
+
+    // Returns a copy of the material at `index`. Panics when unloaded or out of bounds.
+    + fn get(index: uint) Material
+    // True while this handle owns loaded materials.
+    + get is_valid: bool
+    // Number of loaded materials.
+    + get length: uint
+    // Sets a map color on the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_color(index: uint, color: Color, map: MaterialMapIndex (.albedo)) void
+    // Sets the shader of the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_shader(index: uint, shader: Shader) void
+    // Sets a texture on the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_texture(index: uint, texture: Texture, map: MaterialMapIndex (.albedo)) void
+    // Sets a map scalar value on the material at `index`. Does nothing if `index` is out of bounds.
+    + fn set_value(index: uint, value: f32, map: MaterialMapIndex (.albedo)) void
+    // Unloads every material in this list and frees raylib's array. Safe to call more than once.
+    + fn unload() void
+}
+```
+
+### MaterialList
+
+Owned handle to materials returned by `load_materials`.
+Always call `.unload()` when finished to free every material and raylib's C array.
+
+#### get
+
+Returns a copy of the material at `index`. Panics when unloaded or out of bounds.
+
+#### is_valid
+
+True while this handle owns loaded materials.
+
+#### length
+
+Number of loaded materials.
+
+#### set_color
+
+Sets a map color on the material at `index`. Does nothing if `index` is out of bounds.
+
+#### set_shader
+
+Sets the shader of the material at `index`. Does nothing if `index` is out of bounds.
+
+#### set_texture
+
+Sets a texture on the material at `index`. Does nothing if `index` is out of bounds.
+
+#### set_value
+
+Sets a map scalar value on the material at `index`. Does nothing if `index` is out of bounds.
+
+#### unload
+
+Unloads every material in this list and frees raylib's array. Safe to call more than once.
 
 ```js
 // MaterialMap.
@@ -4000,10 +4449,22 @@ Material map value.
     // Matrix second row (4 components).
     + m9: f32
 
+    // Computes the determinant of this 4x4 matrix.
+    + fn determinant() f32
     // The matrix that changes nothing.
     + static fn identity() Matrix
+    // Returns the inverse matrix, or the zero matrix if this matrix is singular.
+    + fn invert() Matrix
+    // Builds a right-handed view matrix looking from `eye` towards `target` with up direction `up`.
+    + static fn look_at(eye: Vector3, target: Vector3, up: Vector3) Matrix
     // This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`.
     + fn multiply(then: Matrix) Matrix
+    // Builds an orthographic projection matrix.
+    + static fn ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) Matrix
+    // Builds a perspective projection matrix. `fovy` is the vertical field of view in radians.
+    + static fn perspective(fovy: f32, aspect: f32, near: f32, far: f32) Matrix
+    // Rotates `angle` radians around `axis`. Returns identity if `axis` is zero.
+    + static fn rotate(axis: Vector3, angle: f32) Matrix
     // Rotates `angle` radians around the x axis.
     + static fn rotate_x(angle: f32) Matrix
     // Rotates `angle` radians around the y axis.
@@ -4014,6 +4475,8 @@ Material map value.
     + static fn scaling(x: f32, y: f32, z: f32) Matrix
     // Moves by `x`, `y`, `z`.
     + static fn translate(x: f32, y: f32, z: f32) Matrix
+    // Returns the transposed matrix.
+    + fn transpose() Matrix
 }
 ```
 
@@ -4085,13 +4548,37 @@ Matrix first row (4 components).
 
 Matrix second row (4 components).
 
+#### determinant
+
+Computes the determinant of this 4x4 matrix.
+
 #### identity
 
 The matrix that changes nothing.
 
+#### invert
+
+Returns the inverse matrix, or the zero matrix if this matrix is singular.
+
+#### look_at
+
+Builds a right-handed view matrix looking from `eye` towards `target` with up direction `up`.
+
 #### multiply
 
 This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`.
+
+#### ortho
+
+Builds an orthographic projection matrix.
+
+#### perspective
+
+Builds a perspective projection matrix. `fovy` is the vertical field of view in radians.
+
+#### rotate
+
+Rotates `angle` radians around `axis`. Returns identity if `axis` is zero.
 
 #### rotate_x
 
@@ -4112,6 +4599,10 @@ Scales each axis.
 #### translate
 
 Moves by `x`, `y`, `z`.
+
+#### transpose
+
+Returns the transposed matrix.
 
 ```js
 // Mesh, vertex data and vao/vbo.
@@ -4151,6 +4642,16 @@ Moves by `x`, `y`, `z`.
 
     // Compute mesh tangents.
     + fn gen_tangents() void
+    // Updates vertex colors in the mesh's GPU buffer in place, starting at vertex `offset`.
+    + fn update_colors(colors: local &[Color], offset: uint (0)) void
+    // Updates vertex indices in the mesh's GPU element buffer in place, starting at index `offset`.
+    + fn update_indices(indices: local &[u16], offset: uint (0)) void
+    // Updates vertex normals in the mesh's GPU buffer in place, starting at vertex `offset`.
+    + fn update_normals(normals: local &[Vector3], offset: uint (0)) void
+    // Updates vertex texture coordinates in the mesh's GPU buffer in place, starting at vertex `offset`.
+    + fn update_texcoords(texcoords: local &[Vector2], offset: uint (0)) void
+    // Updates vertex positions in the mesh's GPU buffer in place, starting at vertex `offset`.
+    + fn update_vertices(vertices: local &[Vector3], offset: uint (0)) void
     // Upload mesh vertex data in GPU and provide VAO/VBO ids.
     + fn upload(dynamic: bool) void
 }
@@ -4228,6 +4729,36 @@ Vertex position (XYZ - 3 components per vertex) (shader-location = 0).
 
 Compute mesh tangents.
 
+#### update_colors
+
+Updates vertex colors in the mesh's GPU buffer in place, starting at vertex `offset`.
+
+Panics if the mesh's color buffer is not uploaded or `offset + colors.length > vertex_count`.
+
+#### update_indices
+
+Updates vertex indices in the mesh's GPU element buffer in place, starting at index `offset`.
+
+Panics if the mesh's index buffer is not uploaded or `offset + indices.length > triangle_count * 3`.
+
+#### update_normals
+
+Updates vertex normals in the mesh's GPU buffer in place, starting at vertex `offset`.
+
+Panics if the mesh's normal buffer is not uploaded or `offset + normals.length > vertex_count`.
+
+#### update_texcoords
+
+Updates vertex texture coordinates in the mesh's GPU buffer in place, starting at vertex `offset`.
+
+Panics if the mesh's texcoord buffer is not uploaded or `offset + texcoords.length > vertex_count`.
+
+#### update_vertices
+
+Updates vertex positions in the mesh's GPU buffer in place, starting at vertex `offset`.
+
+Panics if the mesh's vertex buffer is not uploaded or `offset + vertices.length > vertex_count`.
+
 #### upload
 
 Upload mesh vertex data in GPU and provide VAO/VBO ids.
@@ -4235,19 +4766,29 @@ Upload mesh vertex data in GPU and provide VAO/VBO ids.
 ```js
 // Collects vertices in valk arrays and turns them into a raylib `Mesh`.
 + class MeshBuilder {
-    ~ colors: Array[u8]
+    ~ color_values: Array[u8]
+    // Whether vertices keep their per-vertex color. Turn it off before adding vertices when vertex colors are not needed.
+    + colors: bool
     ~ indices: Array[u16]
     ~ normal_values: Array[f32]
-    // Whether vertices keep their normal. Turn it off for a shader that does not use normals: the mesh gets none, and a third less memory.
+    // Whether vertices keep their normal. Turn it off before adding vertices for a shader that does not use normals.
     + normals: bool
     ~ positions: Array[f32]
-    ~ texcoords: Array[f32]
+    ~ texcoord_values: Array[f32]
+    // Whether vertices keep their texture coordinates. Turn it off before adding vertices when UVs are not needed.
+    + texcoords: bool
 
     // Copies the vertices into a new `Mesh` and uploads it to the GPU, which needs an open window. Pass `upload: false` to keep it on the CPU, e.g. for `get_mesh_bounding_box`. Free it with `unload_mesh`, or through `unload_model` once a model owns it.
     + fn build(upload: bool (true), dynamic: bool (false), keep_data: bool (true)) Mesh
     // Removes every vertex and index, keeping the memory for the next mesh.
     + fn clear() void
-    // Adds a triangle of vertices that were added before, by index. A mesh built with indices can only have 65536 vertices.
+    // The number of indices added so far.
+    + get index_count: uint
+    // Adds a quad as two triangles `(a, b, c)` and `(a, c, d)`. Panics if any index exceeds 65535.
+    + fn quad(a: uint, b: uint, c: uint, d: uint) void
+    // Pre-allocates internal arrays for at least `vertices` vertices and `indices` indices, avoiding repeated reallocations when building large meshes.
+    + fn reserve(vertices: uint, indices: uint (0)) void
+    // Adds a triangle of vertices that were added before, by index. A mesh built with indices can only have 65536 vertices; panics if any index exceeds 65535.
     + fn triangle(a: uint, b: uint, c: uint) void
     // Adds a vertex and returns its index.
     + fn vertex(position: Vector3, uv: Vector2, normal: Vector3, color: Color) uint
@@ -4260,8 +4801,9 @@ Upload mesh vertex data in GPU and provide VAO/VBO ids.
 
 Collects vertices in valk arrays and turns them into a raylib `Mesh`.
 
-Every vertex has a position, texture coordinates, a normal and a color. Without
-`index` calls the vertices form triangles three at a time.
+Every vertex can carry a position, texture coordinates, a normal and a color; disable
+optional attributes (`texcoords`, `normals`, `colors`) before adding vertices to save
+memory. Without `triangle` / `quad` calls the vertices form triangles three at a time.
 
 ```valk
 let builder = raylib.MeshBuilder{}
@@ -4272,10 +4814,20 @@ let mesh = builder.build()
 defer raylib.unload_mesh(mesh)
 ```
 
+#### colors
+
+Whether vertices keep their per-vertex color. Turn it off before adding vertices
+when vertex colors are not needed.
+
 #### normals
 
-Whether vertices keep their normal. Turn it off for a shader that does not use
-normals: the mesh gets none, and a third less memory.
+Whether vertices keep their normal. Turn it off before adding vertices for a shader
+that does not use normals.
+
+#### texcoords
+
+Whether vertices keep their texture coordinates. Turn it off before adding vertices
+when UVs are not needed.
 
 #### build
 
@@ -4287,21 +4839,36 @@ raylib keeps a copy of the vertices next to the one on the GPU. `keep_data: fals
 frees it after the upload: the mesh still draws and unloads, but its vertices can no
 longer be read, e.g. by `get_mesh_bounding_box`.
 
-Panics when indices name a vertex that was not added, or when an indexed mesh has
-more than 65536 vertices.
+Panics when indices name a vertex that was not added, when an indexed mesh has
+more than 65536 vertices, or when attribute flags were toggled after adding vertices.
 
 #### clear
 
 Removes every vertex and index, keeping the memory for the next mesh.
 
+#### index_count
+
+The number of indices added so far.
+
+#### quad
+
+Adds a quad as two triangles `(a, b, c)` and `(a, c, d)`. Panics if any index exceeds 65535.
+
+#### reserve
+
+Pre-allocates internal arrays for at least `vertices` vertices and `indices` indices,
+avoiding repeated reallocations when building large meshes.
+
 #### triangle
 
 Adds a triangle of vertices that were added before, by index. A mesh built with
-indices can only have 65536 vertices.
+indices can only have 65536 vertices; panics if any index exceeds 65535.
 
 #### vertex
 
 Adds a vertex and returns its index.
+
+Panics if `normals`, `texcoords`, or `colors` was toggled after vertices were already added.
 
 #### vertex_count
 
@@ -4329,12 +4896,18 @@ The number of vertices added so far.
     // Local transform matrix.
     + transform: Matrix
 
+    // A copy of one of the model's materials. Panics when there is no such material.
+    + fn material(index: uint) Material
     // The number of materials.
     + get material_total: uint
     // A copy of one of the model's meshes. Panics when there is no such mesh.
     + fn mesh(index: uint) Mesh
     // The number of meshes.
     + get mesh_total: uint
+    // Sets the color of one of the model's material maps; the first material's albedo by default. Does nothing when the model has no such material.
+    + fn set_material_color(color: Color, map: MaterialMapIndex (.albedo), material: uint (0)) void
+    // Sets the scalar value of one of the model's material maps; the first material's albedo by default. Does nothing when the model has no such material.
+    + fn set_material_value(value: f32, map: MaterialMapIndex (.albedo), material: uint (0)) void
     // Set material for a mesh.
     + fn set_mesh_material(mesh_id: i32, material_id: i32) void
     // Uses `shader` for one of the model's materials; the first by default.
@@ -4384,6 +4957,10 @@ Skeleton for animation.
 
 Local transform matrix.
 
+#### material
+
+A copy of one of the model's materials. Panics when there is no such material.
+
 #### material_total
 
 The number of materials.
@@ -4395,6 +4972,16 @@ A copy of one of the model's meshes. Panics when there is no such mesh.
 #### mesh_total
 
 The number of meshes.
+
+#### set_material_color
+
+Sets the color of one of the model's material maps; the first material's albedo by default.
+Does nothing when the model has no such material.
+
+#### set_material_value
+
+Sets the scalar value of one of the model's material maps; the first material's albedo by default.
+Does nothing when the model has no such material.
 
 #### set_mesh_material
 
@@ -4442,6 +5029,44 @@ Animation sequence keyframe poses [keyframe][pose].
 #### name
 
 Animation name.
+
+```js
+// Owned handle to skeletal animations returned by `load_model_animations`. Always call `.unload()` when finished to free raylib's C allocation.
++ class ModelAnimations {
+    ~ count: i32
+    ~ data: ?ptr
+
+    // Returns a copy of the animation at `index`. Panics when unloaded or out of bounds.
+    + fn get(index: uint) ModelAnimation
+    // True while this handle owns loaded animation data.
+    + get is_valid: bool
+    // Number of loaded animations.
+    + get length: uint
+    // Frees the raylib-allocated animation array. Safe to call more than once.
+    + fn unload() void
+}
+```
+
+### ModelAnimations
+
+Owned handle to skeletal animations returned by `load_model_animations`.
+Always call `.unload()` when finished to free raylib's C allocation.
+
+#### get
+
+Returns a copy of the animation at `index`. Panics when unloaded or out of bounds.
+
+#### is_valid
+
+True while this handle owns loaded animation data.
+
+#### length
+
+Number of loaded animations.
+
+#### unload
+
+Frees the raylib-allocated animation array. Safe to call more than once.
 
 ```js
 // Skeleton, animation bones hierarchy.
@@ -4624,6 +5249,19 @@ Point of the nearest hit.
     + x: f32
     // Rectangle top-left corner position y.
     + y: f32
+
+    // Returns the center point of this rectangle.
+    + fn center() Vector2
+    // True when `point` lies inside this rectangle.
+    + fn contains(point: Vector2) bool
+    // Returns the overlapping sub-rectangle between this rectangle and `other` (zero-sized if none).
+    + fn intersection(other: Rectangle) Rectangle
+    // True when this rectangle overlaps `other`.
+    + fn overlaps(other: Rectangle) bool
+    // Returns the top-left corner `(x, y)` as a `Vector2`.
+    + fn position() Vector2
+    // Returns `(width, height)` as a `Vector2`.
+    + fn size() Vector2
 }
 ```
 
@@ -4646,6 +5284,30 @@ Rectangle top-left corner position x.
 #### y
 
 Rectangle top-left corner position y.
+
+#### center
+
+Returns the center point of this rectangle.
+
+#### contains
+
+True when `point` lies inside this rectangle.
+
+#### intersection
+
+Returns the overlapping sub-rectangle between this rectangle and `other` (zero-sized if none).
+
+#### overlaps
+
+True when this rectangle overlaps `other`.
+
+#### position
+
+Returns the top-left corner `(x, y)` as a `Vector2`.
+
+#### size
+
+Returns `(width, height)` as a `Vector2`.
 
 ```js
 // RenderTexture, fbo for texture rendering.
@@ -4683,24 +5345,46 @@ Color buffer attachment texture.
     // Shader locations array (RL_MAX_SHADER_LOCATIONS).
     + locs: ?ptr
 
+    // The location of a vertex attribute, or -1 when the shader has none by that name.
+    + fn attrib_location(attrib: String) i32
+    // Reads one of the shader's built-in location slots, or -1 when unset or out of range.
+    + fn get_location(index: ShaderLocationIndex) i32
     // The location of a uniform, or -1 when the shader has none by that name.
     + fn location(uniform: String) i32
     // Sets a `vec4` uniform to a color, each channel from 0 to 1.
     + fn set_color(location: i32, color: Color) void
+    // Sets a `vec4[]` uniform array from colors, each channel normalized from 0 to 1.
+    + fn set_colors(location: i32, colors: local &[Color]) void
     // Sets a `float` uniform.
     + fn set_float(location: i32, value: f32) void
+    // Sets a `float[]` uniform array.
+    + fn set_floats(location: i32, values: local &[f32]) void
     // Sets an `int` uniform.
     + fn set_int(location: i32, value: i32) void
+    // Sets an `int[]` uniform array.
+    + fn set_ints(location: i32, values: local &[i32]) void
     // Points one of the locations raylib fills in by itself, e.g. `.matrix_model`, at a uniform of this shader.
     + fn set_location(index: ShaderLocationIndex, location: i32) void
     // Sets a `mat4` uniform.
     + fn set_matrix(location: i32, value: Matrix) void
+    // Sets a `sampler2D` uniform and binds `texture`.
+    + fn set_texture(location: i32, texture: Texture) void
+    // Sets a `uint` uniform.
+    + fn set_uint(location: i32, value: u32) void
+    // Sets a `uint[]` uniform array.
+    + fn set_uints(location: i32, values: local &[u32]) void
     // Sets a `vec2` uniform.
     + fn set_vec2(location: i32, value: Vector2) void
+    // Sets a `vec2[]` uniform array.
+    + fn set_vec2s(location: i32, values: local &[Vector2]) void
     // Sets a `vec3` uniform.
     + fn set_vec3(location: i32, value: Vector3) void
+    // Sets a `vec3[]` uniform array.
+    + fn set_vec3s(location: i32, values: local &[Vector3]) void
     // Sets a `vec4` uniform.
     + fn set_vec4(location: i32, value: Vector4) void
+    // Sets a `vec4[]` uniform array.
+    + fn set_vec4s(location: i32, values: local &[Vector4]) void
 }
 ```
 
@@ -4716,6 +5400,14 @@ Shader program id.
 
 Shader locations array (RL_MAX_SHADER_LOCATIONS).
 
+#### attrib_location
+
+The location of a vertex attribute, or -1 when the shader has none by that name.
+
+#### get_location
+
+Reads one of the shader's built-in location slots, or -1 when unset or out of range.
+
 #### location
 
 The location of a uniform, or -1 when the shader has none by that name.
@@ -4724,13 +5416,25 @@ The location of a uniform, or -1 when the shader has none by that name.
 
 Sets a `vec4` uniform to a color, each channel from 0 to 1.
 
+#### set_colors
+
+Sets a `vec4[]` uniform array from colors, each channel normalized from 0 to 1.
+
 #### set_float
 
 Sets a `float` uniform.
 
+#### set_floats
+
+Sets a `float[]` uniform array.
+
 #### set_int
 
 Sets an `int` uniform.
+
+#### set_ints
+
+Sets an `int[]` uniform array.
 
 #### set_location
 
@@ -4741,17 +5445,41 @@ uniform of this shader.
 
 Sets a `mat4` uniform.
 
+#### set_texture
+
+Sets a `sampler2D` uniform and binds `texture`.
+
+#### set_uint
+
+Sets a `uint` uniform.
+
+#### set_uints
+
+Sets a `uint[]` uniform array.
+
 #### set_vec2
 
 Sets a `vec2` uniform.
+
+#### set_vec2s
+
+Sets a `vec2[]` uniform array.
 
 #### set_vec3
 
 Sets a `vec3` uniform.
 
+#### set_vec3s
+
+Sets a `vec3[]` uniform array.
+
 #### set_vec4
 
 Sets a `vec4` uniform.
+
+#### set_vec4s
+
+Sets a `vec4[]` uniform array.
 
 ```js
 // Sound.
@@ -4860,8 +5588,16 @@ Translation.
 
     // Adds the components: `a + b`.
     + fn add(other: Vector2) Vector2
+    // True when both components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Vector2, epsilon: f32 (0.000001)) bool
+    // Signed angle in radians from this vector to `other`.
+    + fn angle(other: Vector2) f32
+    // Clamps each component between `min` and `max`.
+    + fn clamp(min: Vector2, max: Vector2) Vector2
     // The distance between two points.
     + fn distance(other: Vector2) f32
+    // The squared distance between two points, cheaper when only comparing distances.
+    + fn distance_sqr(other: Vector2) f32
     // The dot product.
     + fn dot(other: Vector2) f32
     // The length.
@@ -4870,12 +5606,20 @@ Translation.
     + fn length_sqr() f32
     // The point `amount` of the way to `to`: 0 gives this vector, 1 gives `to`.
     + fn lerp(to: Vector2, amount: f32) Vector2
+    // Component-wise maximum of two vectors.
+    + fn max(other: Vector2) Vector2
+    // Component-wise minimum of two vectors.
+    + fn min(other: Vector2) Vector2
+    // Moves this point towards `target` by at most `max_distance`.
+    + fn move_towards(target: Vector2, max_distance: f32) Vector2
     // Multiplies the components pairwise.
     + fn multiply(other: Vector2) Vector2
     // The vector pointing the other way.
     + fn negate() Vector2
     // The vector with length 1 in the same direction; a zero vector stays zero.
     + fn normalize() Vector2
+    // Reflects this vector across a unit `normal`.
+    + fn reflect(normal: Vector2) Vector2
     // The vector rotated by `angle` radians.
     + fn rotate(angle: f32) Vector2
     // Multiplies both components by `factor`.
@@ -4901,9 +5645,25 @@ Vector y component.
 
 Adds the components: `a + b`.
 
+#### almost_equals
+
+True when both components are within `epsilon` (scaled for magnitude).
+
+#### angle
+
+Signed angle in radians from this vector to `other`.
+
+#### clamp
+
+Clamps each component between `min` and `max`.
+
 #### distance
 
 The distance between two points.
+
+#### distance_sqr
+
+The squared distance between two points, cheaper when only comparing distances.
 
 #### dot
 
@@ -4921,6 +5681,18 @@ The squared length, cheaper when only comparing lengths.
 
 The point `amount` of the way to `to`: 0 gives this vector, 1 gives `to`.
 
+#### max
+
+Component-wise maximum of two vectors.
+
+#### min
+
+Component-wise minimum of two vectors.
+
+#### move_towards
+
+Moves this point towards `target` by at most `max_distance`.
+
 #### multiply
 
 Multiplies the components pairwise.
@@ -4932,6 +5704,10 @@ The vector pointing the other way.
 #### normalize
 
 The vector with length 1 in the same direction; a zero vector stays zero.
+
+#### reflect
+
+Reflects this vector across a unit `normal`.
 
 #### rotate
 
@@ -4957,10 +5733,18 @@ Subtracts the components: `a - b`.
 
     // Adds the components: `a + b`.
     + fn add(other: Vector3) Vector3
+    // True when all components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Vector3, epsilon: f32 (0.000001)) bool
+    // Unsigned angle in radians between this vector and `other` (in `[0, PI]`).
+    + fn angle(other: Vector3) f32
+    // Clamps each component between `min` and `max`.
+    + fn clamp(min: Vector3, max: Vector3) Vector3
     // The cross product: perpendicular to both vectors.
     + fn cross(other: Vector3) Vector3
     // The distance between two points.
     + fn distance(other: Vector3) f32
+    // The squared distance between two points, cheaper when only comparing distances.
+    + fn distance_sqr(other: Vector3) f32
     // The dot product.
     + fn dot(other: Vector3) f32
     // The length.
@@ -4969,14 +5753,24 @@ Subtracts the components: `a - b`.
     + fn length_sqr() f32
     // The point `amount` of the way to `to`: 0 gives this vector, 1 gives `to`.
     + fn lerp(to: Vector3, amount: f32) Vector3
+    // Component-wise maximum of two vectors.
+    + fn max(other: Vector3) Vector3
+    // Component-wise minimum of two vectors.
+    + fn min(other: Vector3) Vector3
+    // Moves this point towards `target` by at most `max_distance`.
+    + fn move_towards(target: Vector3, max_distance: f32) Vector3
     // Multiplies the components pairwise.
     + fn multiply(other: Vector3) Vector3
     // The vector pointing the other way.
     + fn negate() Vector3
     // The vector with length 1 in the same direction; a zero vector stays zero.
     + fn normalize() Vector3
-    // The vector rotated `angle` radians around `axis` (Rodrigues' formula).
+    // Reflects this vector across a unit `normal`.
+    + fn reflect(normal: Vector3) Vector3
+    // The vector rotated `angle` radians around `axis` (Rodrigues' formula). Returns this vector unchanged if `axis` is zero.
     + fn rotate_by_axis_angle(axis: Vector3, angle: f32) Vector3
+    // The vector rotated by unit quaternion `q`.
+    + fn rotate_by_quaternion(q: Vector4) Vector3
     // Multiplies every component by `factor`.
     + fn scale(factor: f32) Vector3
     // Subtracts the components: `a - b`.
@@ -5006,6 +5800,18 @@ Vector z component.
 
 Adds the components: `a + b`.
 
+#### almost_equals
+
+True when all components are within `epsilon` (scaled for magnitude).
+
+#### angle
+
+Unsigned angle in radians between this vector and `other` (in `[0, PI]`).
+
+#### clamp
+
+Clamps each component between `min` and `max`.
+
 #### cross
 
 The cross product: perpendicular to both vectors.
@@ -5013,6 +5819,10 @@ The cross product: perpendicular to both vectors.
 #### distance
 
 The distance between two points.
+
+#### distance_sqr
+
+The squared distance between two points, cheaper when only comparing distances.
 
 #### dot
 
@@ -5030,6 +5840,18 @@ The squared length, cheaper when only comparing lengths.
 
 The point `amount` of the way to `to`: 0 gives this vector, 1 gives `to`.
 
+#### max
+
+Component-wise maximum of two vectors.
+
+#### min
+
+Component-wise minimum of two vectors.
+
+#### move_towards
+
+Moves this point towards `target` by at most `max_distance`.
+
 #### multiply
 
 Multiplies the components pairwise.
@@ -5042,9 +5864,18 @@ The vector pointing the other way.
 
 The vector with length 1 in the same direction; a zero vector stays zero.
 
+#### reflect
+
+Reflects this vector across a unit `normal`.
+
 #### rotate_by_axis_angle
 
 The vector rotated `angle` radians around `axis` (Rodrigues' formula).
+Returns this vector unchanged if `axis` is zero.
+
+#### rotate_by_quaternion
+
+The vector rotated by unit quaternion `q`.
 
 #### scale
 
@@ -5072,10 +5903,44 @@ The point moved by a transform matrix.
 
     // Adds the components: `a + b`.
     + fn add(other: Vector4) Vector4
+    // True when all components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Vector4, epsilon: f32 (0.000001)) bool
+    // The dot product.
+    + fn dot(other: Vector4) f32
+    // Builds a unit rotation quaternion for `angle` radians around `axis`. Returns the identity quaternion if `axis` is zero.
+    + static fn from_axis_angle(axis: Vector3, angle: f32) Vector4
+    // Builds a quaternion from Euler angles in radians (ZYX rotation order, matching raymath).
+    + static fn from_euler(pitch: f32, yaw: f32, roll: f32) Vector4
+    // Extracts a rotation quaternion from a rotation matrix.
+    + static fn from_matrix(mat: Matrix) Vector4
+    // The identity rotation quaternion `(0, 0, 0, 1)`.
+    + static fn identity() Vector4
+    // The inverse quaternion; returns a zero quaternion unchanged.
+    + fn invert() Vector4
+    // The length.
+    + fn length() f32
+    // The squared length.
+    + fn length_sqr() f32
+    // Linearly interpolates towards `to` by `amount`.
+    + fn lerp(to: Vector4, amount: f32) Vector4
+    // Hamilton product of two quaternions (`this * other`).
+    + fn multiply(other: Vector4) Vector4
+    // Normalized linear interpolation between two quaternions.
+    + fn nlerp(to: Vector4, amount: f32) Vector4
+    // Normalizes the vector or quaternion; a zero vector stays zero.
+    + fn normalize() Vector4
+    // Rotates `v` by this unit quaternion.
+    + fn rotate_vector3(v: Vector3) Vector3
     // Multiplies every component by `factor`.
     + fn scale(factor: f32) Vector4
+    // Spherical linear interpolation between two quaternions (takes the shortest arc).
+    + fn slerp(to: Vector4, amount: f32) Vector4
     // Subtracts the components: `a - b`.
     + fn sub(other: Vector4) Vector4
+    // Extracts Euler angles `(roll, pitch, yaw)` in radians (matching raymath's `QuaternionToEuler`).
+    + fn to_euler() Vector3
+    // Converts this quaternion to a 4x4 rotation matrix.
+    + fn to_matrix() Matrix
 }
 ```
 
@@ -5103,13 +5968,82 @@ Vector z component.
 
 Adds the components: `a + b`.
 
+#### almost_equals
+
+True when all components are within `epsilon` (scaled for magnitude).
+
+#### dot
+
+The dot product.
+
+#### from_axis_angle
+
+Builds a unit rotation quaternion for `angle` radians around `axis`.
+Returns the identity quaternion if `axis` is zero.
+
+#### from_euler
+
+Builds a quaternion from Euler angles in radians (ZYX rotation order, matching raymath).
+
+#### from_matrix
+
+Extracts a rotation quaternion from a rotation matrix.
+
+#### identity
+
+The identity rotation quaternion `(0, 0, 0, 1)`.
+
+#### invert
+
+The inverse quaternion; returns a zero quaternion unchanged.
+
+#### length
+
+The length.
+
+#### length_sqr
+
+The squared length.
+
+#### lerp
+
+Linearly interpolates towards `to` by `amount`.
+
+#### multiply
+
+Hamilton product of two quaternions (`this * other`).
+
+#### nlerp
+
+Normalized linear interpolation between two quaternions.
+
+#### normalize
+
+Normalizes the vector or quaternion; a zero vector stays zero.
+
+#### rotate_vector3
+
+Rotates `v` by this unit quaternion.
+
 #### scale
 
 Multiplies every component by `factor`.
 
+#### slerp
+
+Spherical linear interpolation between two quaternions (takes the shortest arc).
+
 #### sub
 
 Subtracts the components: `a - b`.
+
+#### to_euler
+
+Extracts Euler angles `(roll, pitch, yaw)` in radians (matching raymath's `QuaternionToEuler`).
+
+#### to_matrix
+
+Converts this quaternion to a 4x4 rotation matrix.
 
 ```js
 // VrDeviceInfo, Head-Mounted-Display device parameters.

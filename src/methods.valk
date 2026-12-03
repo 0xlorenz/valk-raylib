@@ -53,6 +53,12 @@ extend Image {
         ImageBlurGaussian(this.@cast(*Image), blur_size)
     }
 
+    /// Apply custom square convolution kernel to image.
+    + fn kernel_convolution(kernel: local &[f32]) {
+        if kernel.length > i32.$max.to(uint) : panic("image_kernel_convolution: slice length exceeds i32 max")
+        ImageKernelConvolution(this.@cast(*Image), kernel.length > 0 ? kernel.data : null, kernel.length.to(i32))
+    }
+
     /// Resize image (Bicubic scaling algorithm).
     + fn resize(new_width: i32, new_height: i32) {
         ImageResize(this.@cast(*Image), new_width, new_height)
@@ -220,11 +226,13 @@ extend Image {
 
     /// Draw a triangle fan defined by points within an image (first vertex is the center).
     + fn draw_triangle_fan(points: local &[Vector2], color: Color) {
+        if points.length > i32.$max.to(uint) : panic("image_draw_triangle_fan: slice length exceeds i32 max")
         ImageDrawTriangleFan(this.@cast(*Image), points.length > 0 ? points.data : null, points.length.to(i32), color)
     }
 
     /// Draw a triangle strip defined by points within an image.
     + fn draw_triangle_strip(points: local &[Vector2], color: Color) {
+        if points.length > i32.$max.to(uint) : panic("image_draw_triangle_strip: slice length exceeds i32 max")
         ImageDrawTriangleStrip(this.@cast(*Image), points.length > 0 ? points.data : null, points.length.to(i32), color)
     }
 
