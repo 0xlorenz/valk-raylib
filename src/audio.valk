@@ -7,8 +7,7 @@ use valk.mem
 + fn load_wave_from_memory(file_type: String, data: local &[u8]) Wave {
     if data.length == 0 : return Wave{}
     if data.length > i32.$max.to(uint) : panic("load_wave_from_memory: data length exceeds i32 max")
-    @unsafe
-    return LoadWaveFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
+    @unsafe : return LoadWaveFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
 }
 
 /// Loads a `Music` stream from an in-memory buffer (e.g. `".ogg"`, `".mp3"`, `".wav"`).
@@ -17,8 +16,7 @@ use valk.mem
 + fn load_music_stream_from_memory(file_type: String, data: local &[u8]) Music {
     if data.length == 0 : return Music{}
     if data.length > i32.$max.to(uint) : panic("load_music_stream_from_memory: data length exceeds i32 max")
-    @unsafe
-    return LoadMusicStreamFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
+    @unsafe : return LoadMusicStreamFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
 }
 
 /// Extracts all samples from `wave` as normalized 32-bit floats (`frame_count * channels` values).
@@ -29,15 +27,15 @@ use valk.mem
     let bytes = total.checked_multiply(size_of(f32)) ! panic("load_wave_samples: byte size overflows")
     let out = Array[f32]{ 0 x total }
     if wave.sample_size == 32 {
-        @unsafe
-        mem.copy_bytes(wave_data, out.items(), bytes)
+        @unsafe : mem.copy_bytes(wave_data, out.items(), bytes)
         return out
     }
     let raw = LoadWaveSamples(wave)
     if !isset(raw) : return Array[f32]{}
-    @unsafe
-    mem.copy_bytes(raw, out.items(), bytes)
-    UnloadWaveSamples(raw)
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), bytes)
+        UnloadWaveSamples(raw)
+    }
     return out
 }
 
@@ -52,15 +50,15 @@ use valk.mem
     let copied = total < out.length ? total : out.length
     let bytes = copied.checked_multiply(size_of(f32)) ! panic("load_wave_samples_in: byte size overflows")
     if wave.sample_size == 32 {
-        @unsafe
-        mem.copy_bytes(wave_data, out.data, bytes)
+        @unsafe : mem.copy_bytes(wave_data, out.data, bytes)
         return copied
     }
     let raw = LoadWaveSamples(wave)
     if !isset(raw) : return 0
-    @unsafe
-    mem.copy_bytes(raw, out.data, bytes)
-    UnloadWaveSamples(raw)
+    @unsafe {
+        mem.copy_bytes(raw, out.data, bytes)
+        UnloadWaveSamples(raw)
+    }
     return copied
 }
 
@@ -96,8 +94,7 @@ fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: Stri
 + fn update_audio_stream_f32(stream: AudioStream, samples: local &[f32]) {
     let frames = validate_stream_frames(stream, samples.length, 32, "update_audio_stream_f32")
     if frames == 0 : return
-    @unsafe
-    UpdateAudioStream(stream, samples.data, frames)
+    @unsafe : UpdateAudioStream(stream, samples.data, frames)
 }
 
 /// Feeds signed 16-bit PCM samples into a 16-bit `AudioStream`.
@@ -105,8 +102,7 @@ fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: Stri
 + fn update_audio_stream_i16(stream: AudioStream, samples: local &[i16]) {
     let frames = validate_stream_frames(stream, samples.length, 16, "update_audio_stream_i16")
     if frames == 0 : return
-    @unsafe
-    UpdateAudioStream(stream, samples.data, frames)
+    @unsafe : UpdateAudioStream(stream, samples.data, frames)
 }
 
 /// Feeds raw PCM bytes into an `AudioStream` (8, 16, or 32 bit).
@@ -114,8 +110,7 @@ fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: Stri
 + fn update_audio_stream_bytes(stream: AudioStream, data: local &[u8]) {
     let frames = validate_stream_byte_frames(stream, data.length, "update_audio_stream_bytes")
     if frames == 0 : return
-    @unsafe
-    UpdateAudioStream(stream, data.data, frames)
+    @unsafe : UpdateAudioStream(stream, data.data, frames)
 }
 
 /// Replaces the buffer of a 32-bit float `Sound` with `samples` (interleaved by channel).
@@ -130,8 +125,7 @@ fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: Stri
     let frames = validate_stream_frames(sound.stream, samples.length, 32, "update_sound_f32")
     if frames.to(u32) > sound.frame_count : panic("update_sound_f32: frame count exceeds sound.frame_count")
     if frames == 0 : return
-    @unsafe
-    UpdateSound(sound, samples.data, frames)
+    @unsafe : UpdateSound(sound, samples.data, frames)
 }
 
 /// Replaces the buffer of a 16-bit `Sound` with `samples`.
@@ -140,8 +134,7 @@ fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: Stri
     let frames = validate_stream_frames(sound.stream, samples.length, 16, "update_sound_i16")
     if frames.to(u32) > sound.frame_count : panic("update_sound_i16: frame count exceeds sound.frame_count")
     if frames == 0 : return
-    @unsafe
-    UpdateSound(sound, samples.data, frames)
+    @unsafe : UpdateSound(sound, samples.data, frames)
 }
 
 /// Replaces the raw PCM buffer of a `Sound` (8, 16, or 32 bit).
@@ -150,6 +143,5 @@ fn validate_stream_byte_frames(stream: AudioStream, byte_count: uint, name: Stri
     let frames = validate_stream_byte_frames(sound.stream, data.length, "update_sound_bytes")
     if frames.to(u32) > sound.frame_count : panic("update_sound_bytes: frame count exceeds sound.frame_count")
     if frames == 0 : return
-    @unsafe
-    UpdateSound(sound, data.data, frames)
+    @unsafe : UpdateSound(sound, data.data, frames)
 }

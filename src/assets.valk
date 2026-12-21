@@ -16,15 +16,13 @@ use valk.mem
 + fn load_image_from_memory(file_type: String, data: local &[u8]) Image {
     if data.length == 0 : return Image{}
     if data.length > i32.$max.to(uint) : panic("load_image_from_memory: data length exceeds i32 max")
-    @unsafe
-    return LoadImageFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
+    @unsafe : return LoadImageFromMemory(file_type.data_cstring, data.data, data.length.to(i32))
 }
 
 /// Loads an animated image sequence (e.g. GIF) from a file.
 + fn load_image_anim(file_name: String) ImageAnim {
     let frames: i32 = 0
-    @unsafe
-    let img = LoadImageAnim(file_name.data_cstring, @ref(frames))
+    let img = { @unsafe : <- LoadImageAnim(file_name.data_cstring, @ref(frames)) }
     return ImageAnim{ image: img, frames: frames }
 }
 
@@ -34,8 +32,7 @@ use valk.mem
     if data.length == 0 : return ImageAnim{}
     if data.length > i32.$max.to(uint) : panic("load_image_anim_from_memory: data length exceeds i32 max")
     let frames: i32 = 0
-    @unsafe
-    let img = LoadImageAnimFromMemory(file_type.data_cstring, data.data, data.length.to(i32), @ref(frames))
+    let img = { @unsafe : <- LoadImageAnimFromMemory(file_type.data_cstring, data.data, data.length.to(i32), @ref(frames)) }
     return ImageAnim{ image: img, frames: frames }
 }
 
@@ -44,18 +41,18 @@ use valk.mem
 + fn export_image_to_memory(image: Image, file_type: String) Array[u8] {
     if !isset(image.data) || image.width <= 0 || image.height <= 0 : return Array[u8]{}
     let file_size: i32 = 0
-    @unsafe
-    let raw = ExportImageToMemory(image, file_type.data_cstring, @ref(file_size))
+    let raw = { @unsafe : <- ExportImageToMemory(image, file_type.data_cstring, @ref(file_size)) }
     if !isset(raw) : return Array[u8]{}
     if file_size <= 0 {
-        MemFree(raw)
+        @unsafe : MemFree(raw)
         return Array[u8]{}
     }
     let len = file_size.to(uint)
     let out = Array[u8]{ 0 x len }
-    @unsafe
-    mem.copy_bytes(raw, out.items(), len)
-    MemFree(raw)
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), len)
+        MemFree(raw)
+    }
     return out
 }
 
@@ -64,24 +61,23 @@ use valk.mem
 + fn export_image_to_memory_into(image: Image, file_type: String, out: ByteBuffer) uint {
     if !isset(image.data) || image.width <= 0 || image.height <= 0 : return 0
     let file_size: i32 = 0
-    @unsafe
-    let raw = ExportImageToMemory(image, file_type.data_cstring, @ref(file_size))
+    let raw = { @unsafe : <- ExportImageToMemory(image, file_type.data_cstring, @ref(file_size)) }
     if !isset(raw) : return 0
     if file_size <= 0 {
-        MemFree(raw)
+        @unsafe : MemFree(raw)
         return 0
     }
     let len = file_size.to(uint)
     let start = out.length
     let new_len = start.checked_add(len) ! {
-        @unsafe
-        MemFree(raw)
+        @unsafe : MemFree(raw)
         panic("export_image_to_memory_into: ByteBuffer length overflows")
     }
     out.resize(new_len)
-    @unsafe
-    mem.copy_bytes(raw, out.data.@offset(start), len)
-    MemFree(raw)
+    @unsafe {
+        mem.copy_bytes(raw, out.data.@offset(start), len)
+        MemFree(raw)
+    }
     return len
 }
 
@@ -90,25 +86,24 @@ use valk.mem
 + fn export_image_to_memory_in(image: Image, file_type: String, out: local mut &[u8]) uint {
     if !isset(image.data) || image.width <= 0 || image.height <= 0 || out.length == 0 : return 0
     let file_size: i32 = 0
-    @unsafe
-    let raw = ExportImageToMemory(image, file_type.data_cstring, @ref(file_size))
+    let raw = { @unsafe : <- ExportImageToMemory(image, file_type.data_cstring, @ref(file_size)) }
     if !isset(raw) : return 0
     if file_size <= 0 {
-        MemFree(raw)
+        @unsafe : MemFree(raw)
         return 0
     }
     let len = file_size.to(uint)
     let copied = len < out.length ? len : out.length
-    @unsafe
-    mem.copy_bytes(raw, out.data, copied)
-    MemFree(raw)
+    @unsafe {
+        mem.copy_bytes(raw, out.data, copied)
+        MemFree(raw)
+    }
     return copied
 }
 
 /// Loads a font from a file at `font_size` pixels height using raylib's default character set.
 + fn load_font_size(file_name: String, font_size: i32) Font {
-    @unsafe
-    return LoadFontEx(file_name.data_cstring, font_size, null, 0)
+    @unsafe : return LoadFontEx(file_name.data_cstring, font_size, null, 0)
 }
 
 /// Loads a font from an in-memory buffer (e.g. `".ttf"`, `".otf"`).
@@ -117,8 +112,7 @@ use valk.mem
     if data.length == 0 : return Font{}
     if data.length > i32.$max.to(uint) : panic("load_font_from_memory: data length exceeds i32 max")
     if codepoints.length > i32.$max.to(uint) : panic("load_font_from_memory: codepoints length exceeds i32 max")
-    @unsafe
-    return LoadFontFromMemory(
+    @unsafe : return LoadFontFromMemory(
         file_type.data_cstring,
         data.data,
         data.length.to(i32),
@@ -168,16 +162,17 @@ use valk.mem
     if data.length > i32.$max.to(uint) : panic("load_font_data: data length exceeds i32 max")
     if codepoints.length > i32.$max.to(uint) : panic("load_font_data: codepoints length exceeds i32 max")
     let glyph_count: i32 = 0
-    @unsafe
-    let raw = LoadFontData(
-        data.data,
-        data.length.to(i32),
-        font_size,
-        codepoints.length > 0 ? codepoints.data : null,
-        codepoints.length.to(i32),
-        font_type.to(i32),
-        @ref(glyph_count)
-    )
+    let raw = {
+        @unsafe : <- LoadFontData(
+            data.data,
+            data.length.to(i32),
+            font_size,
+            codepoints.length > 0 ? codepoints.data : null,
+            codepoints.length.to(i32),
+            font_type.to(i32),
+            @ref(glyph_count)
+        )
+    }
     if !isset(raw) : return FontGlyphs{}
     if glyph_count <= 0 {
         UnloadFontData(raw.@cast(*[GlyphInfo]), 0)
@@ -223,8 +218,7 @@ use valk.mem
 /// Free the returned handle with `.unload()`.
 + fn load_model_animations(file_name: String) ModelAnimations {
     let anim_count: i32 = 0
-    @unsafe
-    let raw = LoadModelAnimations(file_name.data_cstring, @ref(anim_count))
+    let raw = { @unsafe : <- LoadModelAnimations(file_name.data_cstring, @ref(anim_count)) }
     if !isset(raw) : return ModelAnimations{}
     if anim_count <= 0 {
         UnloadModelAnimations(raw.@cast(*[ModelAnimation]), 0)
@@ -293,8 +287,7 @@ use valk.mem
             UnloadMaterial(@ptrv(ptr.@cast(*[Material]), Material, i.to(uint)))
             i++
         }
-        @unsafe
-        MemFree(ptr)
+        @unsafe : MemFree(ptr)
     }
 }
 
@@ -302,12 +295,10 @@ use valk.mem
 /// Free the returned handle with `.unload()`.
 + fn load_materials(file_name: String) MaterialList {
     let material_count: i32 = 0
-    @unsafe
-    let raw = LoadMaterials(file_name.data_cstring, @ref(material_count))
+    let raw = { @unsafe : <- LoadMaterials(file_name.data_cstring, @ref(material_count)) }
     if !isset(raw) : return MaterialList{}
     if material_count <= 0 {
-        @unsafe
-        MemFree(raw.@cast(?ptr))
+        @unsafe : MemFree(raw.@cast(?ptr))
         return MaterialList{}
     }
     return MaterialList{ data: raw.@cast(?ptr), count: material_count }

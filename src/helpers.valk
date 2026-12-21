@@ -8,13 +8,11 @@ value MAX_MATERIAL_MAPS (12)
 extend Shader {
     /// The location of a uniform, or -1 when the shader has none by that name.
     + fn location(uniform: String) i32 {
-        @unsafe
-        return GetShaderLocation(this[0], uniform.data_cstring)
+        @unsafe : return GetShaderLocation(this[0], uniform.data_cstring)
     }
     /// The location of a vertex attribute, or -1 when the shader has none by that name.
     + fn attrib_location(attrib: String) i32 {
-        @unsafe
-        return GetShaderLocationAttrib(this[0], attrib.data_cstring)
+        @unsafe : return GetShaderLocationAttrib(this[0], attrib.data_cstring)
     }
     /// Reads one of the shader's built-in location slots, or -1 when unset or out of range.
     + fn get_location(index: ShaderLocationIndex) i32 {
@@ -25,38 +23,32 @@ extend Shader {
     /// Sets a `float` uniform.
     + fn set_float(location: i32, value: f32) {
         let copy = value
-        @unsafe
-        SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.float.to(i32))
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.float.to(i32))
     }
     /// Sets an `int` uniform.
     + fn set_int(location: i32, value: i32) {
         let copy = value
-        @unsafe
-        SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.int.to(i32))
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.int.to(i32))
     }
     /// Sets a `uint` uniform.
     + fn set_uint(location: i32, value: u32) {
         let copy = value
-        @unsafe
-        SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.uint.to(i32))
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.uint.to(i32))
     }
     /// Sets a `vec2` uniform.
     + fn set_vec2(location: i32, value: Vector2) {
         let copy = value
-        @unsafe
-        SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.vec2.to(i32))
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.vec2.to(i32))
     }
     /// Sets a `vec3` uniform.
     + fn set_vec3(location: i32, value: Vector3) {
         let copy = value
-        @unsafe
-        SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.vec3.to(i32))
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.vec3.to(i32))
     }
     /// Sets a `vec4` uniform.
     + fn set_vec4(location: i32, value: Vector4) {
         let copy = value
-        @unsafe
-        SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.vec4.to(i32))
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.vec4.to(i32))
     }
     /// Sets a `vec4` uniform to a color, each channel from 0 to 1.
     + fn set_color(location: i32, color: Color) {
@@ -74,43 +66,37 @@ extend Shader {
     + fn set_floats(location: i32, values: local &[f32]) {
         if values.length == 0 : return
         if values.length > i32.$max.to(uint) : panic("Shader.set_floats: slice length exceeds i32 max")
-        @unsafe
-        SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.float.to(i32), values.length.to(i32))
+        @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.float.to(i32), values.length.to(i32))
     }
     /// Sets an `int[]` uniform array.
     + fn set_ints(location: i32, values: local &[i32]) {
         if values.length == 0 : return
         if values.length > i32.$max.to(uint) : panic("Shader.set_ints: slice length exceeds i32 max")
-        @unsafe
-        SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.int.to(i32), values.length.to(i32))
+        @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.int.to(i32), values.length.to(i32))
     }
     /// Sets a `uint[]` uniform array.
     + fn set_uints(location: i32, values: local &[u32]) {
         if values.length == 0 : return
         if values.length > i32.$max.to(uint) : panic("Shader.set_uints: slice length exceeds i32 max")
-        @unsafe
-        SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.uint.to(i32), values.length.to(i32))
+        @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.uint.to(i32), values.length.to(i32))
     }
     /// Sets a `vec2[]` uniform array.
     + fn set_vec2s(location: i32, values: local &[Vector2]) {
         if values.length == 0 : return
         if values.length > i32.$max.to(uint) : panic("Shader.set_vec2s: slice length exceeds i32 max")
-        @unsafe
-        SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec2.to(i32), values.length.to(i32))
+        @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec2.to(i32), values.length.to(i32))
     }
     /// Sets a `vec3[]` uniform array.
     + fn set_vec3s(location: i32, values: local &[Vector3]) {
         if values.length == 0 : return
         if values.length > i32.$max.to(uint) : panic("Shader.set_vec3s: slice length exceeds i32 max")
-        @unsafe
-        SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec3.to(i32), values.length.to(i32))
+        @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec3.to(i32), values.length.to(i32))
     }
     /// Sets a `vec4[]` uniform array.
     + fn set_vec4s(location: i32, values: local &[Vector4]) {
         if values.length == 0 : return
         if values.length > i32.$max.to(uint) : panic("Shader.set_vec4s: slice length exceeds i32 max")
-        @unsafe
-        SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec4.to(i32), values.length.to(i32))
+        @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec4.to(i32), values.length.to(i32))
     }
     /// Sets a `vec4[]` uniform array from colors, each channel normalized from 0 to 1.
     + fn set_colors(location: i32, colors: local &[Color]) {
@@ -284,14 +270,12 @@ extend AutomationEventList {
     let bytes = count.checked_multiply(size_of(Color)) ! panic("load_image_colors: byte size overflows")
     let out = Array[Color]{ Color{} x count }
     if image.format == PixelFormat.uncompressed_r8g8b8a8.to(i32) {
-        @unsafe
-        mem.copy_bytes(img_data, out.items(), bytes)
+        @unsafe : mem.copy_bytes(img_data, out.items(), bytes)
         return out
     }
     let colors = LoadImageColors(image)
     if !isset(colors) : return Array[Color]{}
-    @unsafe
-    mem.copy_bytes(colors, out.items(), bytes)
+    @unsafe : mem.copy_bytes(colors, out.items(), bytes)
     UnloadImageColors(colors)
     return out
 }
@@ -308,14 +292,12 @@ extend AutomationEventList {
     let copied = count < out.length ? count : out.length
     let bytes = copied.checked_multiply(size_of(Color)) ! panic("load_image_colors_in: byte size overflows")
     if image.format == PixelFormat.uncompressed_r8g8b8a8.to(i32) {
-        @unsafe
-        mem.copy_bytes(img_data, out.data, bytes)
+        @unsafe : mem.copy_bytes(img_data, out.data, bytes)
         return copied
     }
     let colors = LoadImageColors(image)
     if !isset(colors) : return 0
-    @unsafe
-    mem.copy_bytes(colors, out.data, bytes)
+    @unsafe : mem.copy_bytes(colors, out.data, bytes)
     UnloadImageColors(colors)
     return copied
 }
@@ -324,8 +306,7 @@ extend AutomationEventList {
 + fn load_image_palette(image: Image, max_palette_size: i32) Array[Color] {
     if !isset(image.data) || image.width <= 0 || image.height <= 0 || max_palette_size <= 0 : return Array[Color]{}
     let color_count: i32 = 0
-    @unsafe
-    let raw = LoadImagePalette(image, max_palette_size, @ref(color_count))
+    let raw = { @unsafe : <- LoadImagePalette(image, max_palette_size, @ref(color_count)) }
     if !isset(raw) : return Array[Color]{}
     if color_count <= 0 {
         UnloadImagePalette(raw)
@@ -334,8 +315,7 @@ extend AutomationEventList {
     let count = color_count.to(uint)
     let bytes = count.checked_multiply(size_of(Color)) ! panic("load_image_palette: byte size overflows")
     let out = Array[Color]{ Color{} x count }
-    @unsafe
-    mem.copy_bytes(raw, out.items(), bytes)
+    @unsafe : mem.copy_bytes(raw, out.items(), bytes)
     UnloadImagePalette(raw)
     return out
 }
@@ -346,8 +326,7 @@ extend AutomationEventList {
     if !isset(image.data) || image.width <= 0 || image.height <= 0 || out.length == 0 : return 0
     let max_size = out.length > i32.$max.to(uint) ? i32.$max : out.length.to(i32)
     let color_count: i32 = 0
-    @unsafe
-    let raw = LoadImagePalette(image, max_size, @ref(color_count))
+    let raw = { @unsafe : <- LoadImagePalette(image, max_size, @ref(color_count)) }
     if !isset(raw) : return 0
     if color_count <= 0 {
         UnloadImagePalette(raw)
@@ -356,8 +335,7 @@ extend AutomationEventList {
     let count = color_count.to(uint)
     let copied = count < out.length ? count : out.length
     let bytes = copied.checked_multiply(size_of(Color)) ! panic("load_image_palette_in: byte size overflows")
-    @unsafe
-    mem.copy_bytes(raw, out.data, bytes)
+    @unsafe : mem.copy_bytes(raw, out.data, bytes)
     UnloadImagePalette(raw)
     return copied
 }
@@ -394,8 +372,7 @@ fn validate_texture_rec(texture: Texture, rec: Rectangle, name: String) RecSize 
     if texture.format != PixelFormat.uncompressed_r8g8b8a8.to(i32) : panic("update_texture needs an RGBA texture")
     let expected = texture.width.to(uint).checked_multiply(texture.height.to(uint)) ! panic("update_texture: texture dimensions overflow")
     if pixels.length != expected : panic("update_texture needs width * height pixels")
-    @unsafe
-    UpdateTexture(texture, pixels.data)
+    @unsafe : UpdateTexture(texture, pixels.data)
 }
 
 /// Updates a sub-rectangle of an RGBA texture (`PixelFormat.uncompressed_r8g8b8a8`) in place.
@@ -410,8 +387,7 @@ fn validate_texture_rec(texture: Texture, rec: Rectangle, name: String) RecSize 
     }
     let expected = sz.width.to(uint).checked_multiply(sz.height.to(uint)) ! panic("update_texture_rec: rectangle dimensions overflow")
     if pixels.length != expected : panic("update_texture_rec needs rec.width * rec.height pixels")
-    @unsafe
-    UpdateTextureRec(texture, rec, pixels.data)
+    @unsafe : UpdateTextureRec(texture, rec, pixels.data)
 }
 
 /// Replaces the raw pixel bytes of a texture of any `PixelFormat`.
@@ -422,8 +398,7 @@ fn validate_texture_rec(texture: Texture, rec: Rectangle, name: String) RecSize 
     let expected = GetPixelDataSize(texture.width, texture.height, texture.format)
     if expected <= 0 : panic("update_texture_bytes: invalid texture format or dimensions")
     if pixels.length != expected.to(uint) : panic("update_texture_bytes: pixel buffer size mismatch")
-    @unsafe
-    UpdateTexture(texture, pixels.data)
+    @unsafe : UpdateTexture(texture, pixels.data)
 }
 
 /// Updates a sub-rectangle of a texture of any `PixelFormat` using raw pixel bytes.
@@ -437,8 +412,7 @@ fn validate_texture_rec(texture: Texture, rec: Rectangle, name: String) RecSize 
     let expected = GetPixelDataSize(sz.width, sz.height, texture.format)
     if expected <= 0 : panic("update_texture_rec_bytes: invalid texture format or rectangle dimensions")
     if pixels.length != expected.to(uint) : panic("update_texture_rec_bytes: pixel buffer size mismatch")
-    @unsafe
-    UpdateTextureRec(texture, rec, pixels.data)
+    @unsafe : UpdateTextureRec(texture, rec, pixels.data)
 }
 
 /// Where two line segments cross, or null when they do not.

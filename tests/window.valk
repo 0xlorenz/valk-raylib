@@ -46,7 +46,7 @@ fn same(a: raylib.Color, b: raylib.Color) bool {
 }
 
 test "Window: draws into a render texture" {
-    if (core.getenv("VALK_RAYLIB_WINDOW") !? "") != "yes" : return
+    if (core.getenv("VALK_RAYLIB_WINDOW") ! "") != "yes" : return
     raylib.set_trace_log_level(.warning)
     raylib.set_config_flags(raylib.FLAG_WINDOW_HIDDEN)
     raylib.init_window(64, 64, "valk-raylib test")

@@ -409,16 +409,23 @@ def render(w, name, indent):
     body = indent + "    "
     for check in w.checks:
         out.append(body + check + "\n")
-    if w.unsafe:
-        out.append(body + "@unsafe\n")
     call = "{}({})".format(w.f["name"], ", ".join(w.args))
-    if w.ret == "String":
-        out.append(body + "let text = {}\n".format(call))
-        out.append(body + 'return isset(text) ? text.to_string() : ""\n')
-    elif w.ret:
-        out.append(body + "return {}\n".format(call))
+    if w.unsafe:
+        if w.ret == "String":
+            out.append(body + "let text = { @unsafe : <- " + call + " }\n")
+            out.append(body + 'return isset(text) ? text.to_string() : ""\n')
+        elif w.ret:
+            out.append(body + "@unsafe : return {}\n".format(call))
+        else:
+            out.append(body + "@unsafe : {}\n".format(call))
     else:
-        out.append(body + call + "\n")
+        if w.ret == "String":
+            out.append(body + "let text = {}\n".format(call))
+            out.append(body + 'return isset(text) ? text.to_string() : ""\n')
+        elif w.ret:
+            out.append(body + "return {}\n".format(call))
+        else:
+            out.append(body + call + "\n")
     out.append(indent + "}\n")
     return "".join(out)
 
@@ -477,7 +484,7 @@ def gen_calls():
             out.append("    raylib.{}({})\n".format(snake(f["name"]), args))
     out.append("}\n\n")
     out.append('test "Every generated wrapper compiles" {\n')
-    out.append('    if (core.getenv("VALK_RAYLIB_CALL_EVERYTHING") !? "") == "yes" : call_every_wrapper()\n')
+    out.append('    if (core.getenv("VALK_RAYLIB_CALL_EVERYTHING") ! "") == "yes" : call_every_wrapper()\n')
     out.append("}\n")
     with open(os.path.join(ROOT, "tests", "generated-calls.valk"), "w") as f:
         f.write("".join(out))

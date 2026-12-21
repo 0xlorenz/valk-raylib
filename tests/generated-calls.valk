@@ -567,5 +567,5 @@ fn call_every_wrapper() {
 }
 
 test "Every generated wrapper compiles" {
-    if (core.getenv("VALK_RAYLIB_CALL_EVERYTHING") !? "") == "yes" : call_every_wrapper()
+    if (core.getenv("VALK_RAYLIB_CALL_EVERYTHING") ! "") == "yes" : call_every_wrapper()
 }
