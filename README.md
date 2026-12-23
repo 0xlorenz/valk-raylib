@@ -207,3 +207,7 @@ make docs
 raylib release, replace that file and run `make generate`.
 
 raylib is by Ramon Santamaria and contributors, under the zlib license.
+
+## License
+
+[MIT](LICENSE).
