@@ -1,0 +1,160 @@
+// Ergonomic Camera2D and Camera3D helpers (screen <-> world, movement, orientation, bounds)
+
+use valk.math
+
+extend Camera2D {
+    /// Converts a screen-space position to world space using this camera.
+    + fn screen_to_world(screen_pos: Vector2) Vector2 {
+        return get_screen_to_world_2d(screen_pos, this[0])
+    }
+    /// Converts a world-space position to screen space using this camera.
+    + fn world_to_screen(world_pos: Vector2) Vector2 {
+        return get_world_to_screen_2d(world_pos, this[0])
+    }
+    /// Returns this camera's 2D transform matrix.
+    + fn matrix() Matrix {
+        return get_camera_matrix_2d(this[0])
+    }
+    /// Computes the axis-aligned world-space rectangle visible in a viewport of `(width, height)`.
+    + fn visible_bounds(viewport_width: f32, viewport_height: f32) Rectangle {
+        let tl = this.screen_to_world(Vector2{ x: 0, y: 0 })
+        let tr = this.screen_to_world(Vector2{ x: viewport_width, y: 0 })
+        let bl = this.screen_to_world(Vector2{ x: 0, y: viewport_height })
+        let br = this.screen_to_world(Vector2{ x: viewport_width, y: viewport_height })
+        let mn = tl.min(tr).min(bl).min(br)
+        let mx = tl.max(tr).max(bl).max(br)
+        return Rectangle{ x: mn.x, y: mn.y, width: mx.x - mn.x, height: mx.y - mn.y }
+    }
+    /// Scales `zoom` by `zoom_factor` (clamped to `[min_zoom, max_zoom]`) while keeping the world
+    /// point under `screen_pos` fixed on screen.
+    + fn zoom_at(screen_pos: Vector2, zoom_factor: f32, min_zoom: f32 (0.01), max_zoom: f32 (100.0)) {
+        if this.zoom == 0 : this.zoom = 1.0
+        let world_before = this.screen_to_world(screen_pos)
+        this.offset = screen_pos
+        this.target = world_before
+        this.zoom = clamp(this.zoom * zoom_factor, min_zoom, max_zoom)
+    }
+    /// Smoothly moves `target` towards `goal` with frame-rate independent damping.
+    + fn follow(goal: Vector2, smooth: f32, dt: f32) {
+        let factor = (1.0 - math.exp((-smooth * dt).to(f64))).to(f32)
+        this.target = this.target.lerp(goal, factor)
+    }
+}
+
+extend Camera3D {
+    /// Converts a 3D world position to 2D screen coordinates for the active window.
+    + fn world_to_screen(position: Vector3) Vector2 {
+        return get_world_to_screen(position, this[0])
+    }
+    /// Converts a 3D world position to 2D screen coordinates for a viewport of `(width, height)`.
+    + fn world_to_screen_ex(position: Vector3, width: i32, height: i32) Vector2 {
+        return get_world_to_screen_ex(position, this[0], width, height)
+    }
+    /// Builds a picking ray from a 2D screen position for the active window.
+    + fn screen_to_world_ray(position: Vector2) Ray {
+        return get_screen_to_world_ray(position, this[0])
+    }
+    /// Builds a picking ray from a 2D screen position for a viewport of `(width, height)`.
+    + fn screen_to_world_ray_ex(position: Vector2, width: i32, height: i32) Ray {
+        return get_screen_to_world_ray_ex(position, this[0], width, height)
+    }
+    /// Returns this camera's view matrix.
+    + fn matrix() Matrix {
+        return get_camera_matrix(this[0])
+    }
+    /// Builds this camera's projection matrix for the given `aspect` ratio and clip planes.
+    + fn projection_matrix(aspect: f32, near: f32 (0.01), far: f32 (1000.0)) Matrix {
+        if this.projection == CameraProjection.orthographic.to(i32) {
+            let top = this.fovy * 0.5
+            let right = top * aspect
+            return Matrix.ortho(-right, right, -top, top, near, far)
+        }
+        return Matrix.perspective(this.fovy * DEG2RAD.to(f32), aspect, near, far)
+    }
+    /// Normalized forward direction `(target - position)`.
+    + fn forward() Vector3 {
+        return (this.target - this.position).normalize()
+    }
+    /// Normalized up direction.
+    + fn up_unit() Vector3 {
+        return this.up.normalize()
+    }
+    /// Normalized right direction (`forward x up`).
+    + fn right() Vector3 {
+        return this.forward().cross(this.up_unit()).normalize()
+    }
+    /// Moves the camera and its target forward by `distance`.
+    /// When `move_in_world_plane` is true, horizontal movement ignores pitch (FPS-style).
+    + fn move_forward(distance: f32, move_in_world_plane: bool (false)) {
+        let dir = this.forward()
+        if move_in_world_plane {
+            dir.y = 0
+            dir = dir.normalize()
+        }
+        let delta = dir.scale(distance)
+        this.position = this.position + delta
+        this.target = this.target + delta
+    }
+    /// Moves the camera and its target right by `distance`.
+    + fn move_right(distance: f32, move_in_world_plane: bool (false)) {
+        let dir = this.right()
+        if move_in_world_plane {
+            dir.y = 0
+            dir = dir.normalize()
+        }
+        let delta = dir.scale(distance)
+        this.position = this.position + delta
+        this.target = this.target + delta
+    }
+    /// Moves the camera and its target along `up` by `distance`.
+    + fn move_up(distance: f32) {
+        let delta = this.up_unit().scale(distance)
+        this.position = this.position + delta
+        this.target = this.target + delta
+    }
+    /// Changes the distance between `position` and `target` by `delta` (clamped positive).
+    + fn move_to_target(delta: f32) {
+        let dist = this.position.distance(this.target) + delta
+        if dist <= 0.001 : dist = 0.001
+        let forward = this.forward()
+        this.position = this.target + forward.scale(-dist)
+    }
+    /// Rotates the camera around its up axis by `angle` radians.
+    + fn yaw(angle: f32, rotate_around_target: bool (false)) {
+        let up = this.up_unit()
+        let target_pos = (this.target - this.position).rotate_by_axis_angle(up, angle)
+        if rotate_around_target {
+            this.position = this.target - target_pos
+        } else {
+            this.target = this.position + target_pos
+        }
+    }
+    /// Rotates the camera around its right axis by `angle` radians.
+    /// When `lock_view` is true, pitch is clamped to avoid flipping past straight up/down.
+    + fn pitch(angle: f32, lock_view: bool (true), rotate_around_target: bool (false), rotate_up: bool (false)) {
+        let up = this.up_unit()
+        let target_pos = this.target - this.position
+        let clamped_angle = angle
+        if lock_view {
+            let max_up = up.angle(target_pos) - 0.001
+            if clamped_angle > max_up : clamped_angle = max_up
+            let max_down = -up.negate().angle(target_pos) + 0.001
+            if clamped_angle < max_down : clamped_angle = max_down
+        }
+        let right = this.right()
+        target_pos = target_pos.rotate_by_axis_angle(right, clamped_angle)
+        if rotate_around_target {
+            this.position = this.target - target_pos
+        } else {
+            this.target = this.position + target_pos
+        }
+        if rotate_up {
+            this.up = this.up.rotate_by_axis_angle(right, clamped_angle)
+        }
+    }
+    /// Rolls the camera around its forward axis by `angle` radians.
+    + fn roll(angle: f32) {
+        let forward = this.forward()
+        this.up = this.up.rotate_by_axis_angle(forward, angle)
+    }
+}

@@ -1,0 +1,89 @@
+use raylib
+
+test "Camera2D: screen<->world, bounds, zoom_at, follow" {
+    let cam = raylib.Camera2D{
+        offset: .{ x: 400, y: 300 }
+        target: .{ x: 100, y: 50 }
+        rotation: 0
+        zoom: 2.0
+    }
+    let world = cam.screen_to_world(.{ x: 400, y: 300 })
+    assert(world.almost_equals(.{ x: 100, y: 50 }, 0.001))
+    let screen = cam.world_to_screen(.{ x: 110, y: 60 })
+    assert(screen.almost_equals(.{ x: 420, y: 320 }, 0.001))
+    let mat = cam.matrix()
+    assert(near(mat.m0, 2.0) && near(mat.m5, 2.0))
+
+    let bounds = cam.visible_bounds(800, 600)
+    assert(near(bounds.x, -100) && near(bounds.y, -100) && near(bounds.width, 400) && near(bounds.height, 300))
+
+    // zoom_at keeps the world point under cursor fixed on screen
+    let cursor = raylib.Vector2.new(250, 180)
+    let world_before = cam.screen_to_world(cursor)
+    cam.zoom_at(cursor, 1.5)
+    let world_after = cam.screen_to_world(cursor)
+    assert(world_before.almost_equals(world_after, 0.01))
+    assert(near(cam.zoom, 3.0))
+
+    // follow moves target towards goal
+    let before_x = cam.target.x
+    cam.follow(.{ x: 500, y: 50 }, 10, 0.1)
+    assert(cam.target.x > before_x && cam.target.x < 500)
+}
+
+test "Camera3D: basis, movement, rotation, projection, picking" {
+    let cam = raylib.Camera3D{
+        position: .{ x: 0, y: 0, z: 5 }
+        target: .{ x: 0, y: 0, z: 0 }
+        up: .{ x: 0, y: 1, z: 0 }
+        fovy: 60
+        projection: raylib.CameraProjection.perspective.to(i32)
+    }
+    assert(cam.forward().almost_equals(.{ z: -1 }, 0.001))
+    assert(cam.up_unit().almost_equals(.{ y: 1 }, 0.001))
+    assert(cam.right().almost_equals(.{ x: 1 }, 0.001))
+
+    // View & projection matrices
+    let view = cam.matrix()
+    assert(raylib.Vector3.zero().transform(view).almost_equals(.{ z: -5 }, 0.001))
+    let proj_p = cam.projection_matrix(16.0 / 9.0)
+    assert(proj_p.m11 == -1.0)
+    let ortho_cam = raylib.Camera3D{
+        position: .{ z: 5 }
+        target: .{}
+        up: .{ y: 1 }
+        fovy: 10
+        projection: raylib.CameraProjection.orthographic.to(i32)
+    }
+    let proj_o = ortho_cam.projection_matrix(2.0)
+    assert(near(proj_o.m5, 0.2) && near(proj_o.m0, 0.1) && proj_o.m15 == 1.0)
+
+    // Viewport picking and projection
+    let ray = cam.screen_to_world_ray_ex(.{ x: 400, y: 300 }, 800, 600)
+    assert(ray.direction.almost_equals(.{ z: -1 }, 0.001))
+    let projected = cam.world_to_screen_ex(.{}, 800, 600)
+    assert(projected.almost_equals(.{ x: 400, y: 300 }, 1.0))
+
+    // Movement helpers
+    cam.move_forward(2)
+    assert(cam.position.almost_equals(.{ z: 3 }, 0.001) && cam.target.almost_equals(.{ z: -2 }, 0.001))
+    cam.move_right(1)
+    assert(cam.position.almost_equals(.{ x: 1, z: 3 }, 0.001))
+    cam.move_up(1.5)
+    assert(cam.position.almost_equals(.{ x: 1, y: 1.5, z: 3 }, 0.001))
+
+    let d_before = cam.position.distance(cam.target)
+    cam.move_to_target(-1)
+    assert(near(cam.position.distance(cam.target), d_before - 1, 0.002))
+
+    // Yaw, pitch, roll
+    let cam2 = raylib.Camera3D{ position: .{ z: 5 }, target: .{}, up: .{ y: 1 }, fovy: 60 }
+    cam2.yaw(raylib.PI.to(f32) / 2, true)
+    assert(cam2.position.almost_equals(.{ x: 5 }, 0.002))
+
+    let cam3 = raylib.Camera3D{ position: .{ z: 5 }, target: .{}, up: .{ y: 1 }, fovy: 60 }
+    cam3.pitch(raylib.PI.to(f32), true) // clamped by lock_view
+    assert(cam3.forward().y > 0.99)
+    cam3.roll(raylib.PI.to(f32) / 2)
+    assert(near(cam3.up.length(), 1.0, 0.001))
+}

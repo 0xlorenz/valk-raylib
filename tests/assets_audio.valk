@@ -161,9 +161,20 @@ test "Audio: in-memory WAV load and sample extraction (16-bit and 32-bit fast pa
     assert(f32_buf[1] > 0.49 && f32_buf[1] < 0.51)
     assert(f32_buf[3] <= -0.99)
 
+    // Wave ergonomic methods (is_valid, duration, copy, samples, samples_in, idempotent unload)
+    assert(wave.is_valid && wave.duration() > 0)
+    let wave_dup = wave.copy()
+    assert(wave_dup.is_valid && wave_dup.samples().length == 8)
+    let wbuf = Array[f32]{ 0 x 4 }
+    assert(wave_dup.samples_in(wbuf) == 4)
+    wave_dup.unload()
+    wave_dup.unload()
+    assert(!wave_dup.is_valid)
+
     // Empty wave returns empty / 0
     assert(raylib.load_wave_samples(raylib.Wave{}).length == 0)
     assert(raylib.load_wave_samples_in(raylib.Wave{}, f32_buf) == 0)
 
-    raylib.unload_wave(wave)
+    wave.unload()
+    wave.unload()
 }

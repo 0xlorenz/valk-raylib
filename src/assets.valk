@@ -144,6 +144,12 @@ use valk.mem
         return @ptrv(this.data.@cast(*[GlyphInfo]), GlyphInfo, index)
     }
 
+    /// Generates a font atlas image and glyph rectangles from these loaded glyphs.
+    /// Free `atlas.image` with `unload_image(atlas.image)` (or `atlas.image.unload()`) when done.
+    + fn gen_atlas(font_size: i32, padding: i32 (4), pack_method: i32 (0)) FontAtlas {
+        return gen_image_font_atlas(this, font_size, padding, pack_method)
+    }
+
     /// Frees the raylib-allocated glyph array. Safe to call more than once.
     + fn unload() {
         if !isset(this.data) : return
@@ -153,6 +159,46 @@ use valk.mem
         this.count = 0
         UnloadFontData(ptr.@cast(*[GlyphInfo]), count)
     }
+}
+
+/// Atlas image and per-glyph source rectangles produced by `gen_image_font_atlas`.
+/// Free `image` with `unload_image(atlas.image)` when done.
++ struct FontAtlas {
+    /// Packed glyph atlas image in CPU memory.
+    + image: Image (.{})
+    /// Source rectangle in `image` for each glyph.
+    + recs: Array[Rectangle] (.{})
+}
+
+/// Packs `glyphs` into an atlas `Image` along with per-glyph source rectangles.
+/// `pack_method`: 0 = default packing, 1 = skyline packing.
++ fn gen_image_font_atlas(glyphs: FontGlyphs, font_size: i32, padding: i32 (4), pack_method: i32 (0)) FontAtlas {
+    if !glyphs.is_valid || font_size <= 0 : return FontAtlas{}
+    let raw_recs: ?ptr = null
+    let img = {
+        @unsafe : <- GenImageFontAtlas(
+            glyphs.data.@cast(?*GlyphInfo),
+            @ref(raw_recs),
+            glyphs.count,
+            font_size,
+            padding,
+            pack_method
+        )
+    }
+    let recs = Array[Rectangle]{}
+    if isset(raw_recs) {
+        let count = glyphs.count.to(uint)
+        if count > 0 {
+            let bytes = count.checked_multiply(size_of(Rectangle)) ! {
+                @unsafe : MemFree(raw_recs)
+                panic("gen_image_font_atlas: rectangle buffer overflows")
+            }
+            recs = Array[Rectangle]{ Rectangle{} x count }
+            @unsafe : mem.copy_bytes(raw_recs, recs.items(), bytes)
+        }
+        @unsafe : MemFree(raw_recs)
+    }
+    return FontAtlas{ image: img, recs: recs }
 }
 
 /// Loads glyph data from an in-memory font buffer (e.g. TTF/OTF bytes) into a safe owned `FontGlyphs` handle.

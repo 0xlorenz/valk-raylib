@@ -1,0 +1,655 @@
+// Safe resource lifecycle helpers (is_valid, idempotent unload, accessors) and scoped draw blocks
+
+fn read_fixed_cstr_32(buf: [u8 x 32]) String {
+    let len: uint = 0
+    while len < 32 && buf[len] != 0 : len++
+    if len == 0 : return ""
+    let out = ByteBuffer.new(len)
+    let i: uint = 0
+    while i < len {
+        out.write_byte(buf[i])
+        i++
+    }
+    return out.into_string()
+}
+
+extend Image {
+    /// True when this image holds valid CPU pixel data.
+    + get is_valid: bool {
+        return is_image_valid(this[0])
+    }
+    /// Frees the image pixel data and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.data) : return
+        let copy = this[0]
+        this.data = null
+        this.width = 0
+        this.height = 0
+        this.mipmaps = 0
+        UnloadImage(copy)
+    }
+    /// Returns a duplicate of this image.
+    + fn copy() Image {
+        return image_copy(this[0])
+    }
+    /// Extracts a sub-image cropped to `rec`.
+    + fn sub_image(rec: Rectangle) Image {
+        return image_from_image(this[0], rec)
+    }
+    /// Reads the pixel color at `(x, y)`.
+    + fn get_color(x: i32, y: i32) Color {
+        return get_image_color(this[0], x, y)
+    }
+    /// Computes the bounding rectangle of pixels above `threshold` alpha.
+    + fn alpha_border(threshold: f32) Rectangle {
+        return get_image_alpha_border(this[0], threshold)
+    }
+    /// Uploads this image to GPU memory as a `Texture`.
+    + fn to_texture() Texture {
+        return load_texture_from_image(this[0])
+    }
+    /// Extracts all pixels as an RGBA `Array[Color]`.
+    + fn colors() Array[Color] {
+        return load_image_colors(this[0])
+    }
+    /// Copies up to `out.length` RGBA pixels into `out`, returning the pixel count written.
+    + fn colors_in(out: local mut &[Color]) uint {
+        return load_image_colors_in(this[0], out)
+    }
+    /// Extracts up to `max_palette_size` distinct colors from this image.
+    + fn palette(max_palette_size: i32) Array[Color] {
+        return load_image_palette(this[0], max_palette_size)
+    }
+    /// Extracts up to `out.length` distinct colors into `out`, returning the color count written.
+    + fn palette_in(out: local mut &[Color]) uint {
+        return load_image_palette_in(this[0], out)
+    }
+    /// Returns the base-level pixel buffer size in bytes.
+    + fn pixel_data_size() i32 {
+        if this.width <= 0 || this.height <= 0 : return 0
+        return GetPixelDataSize(this.width, this.height, this.format)
+    }
+}
+
+extend Texture {
+    /// True when this texture is loaded on the GPU.
+    + get is_valid: bool {
+        return is_texture_valid(this[0])
+    }
+    /// Unloads this texture from GPU memory and clears its id. Safe to call more than once.
+    + fn unload() {
+        if this.id == 0 : return
+        let copy = this[0]
+        this.id = 0
+        this.width = 0
+        this.height = 0
+        this.mipmaps = 0
+        UnloadTexture(copy)
+    }
+    /// Sets the texture filtering mode.
+    + fn set_filter(filter: TextureFilter) {
+        set_texture_filter(this[0], filter)
+    }
+    /// Sets the texture wrap mode.
+    + fn set_wrap(wrap: TextureWrap) {
+        set_texture_wrap(this[0], wrap)
+    }
+    /// Replaces all pixels of this RGBA texture.
+    + fn update(pixels: local &[Color]) {
+        update_texture(this[0], pixels)
+    }
+    /// Updates a sub-rectangle of this RGBA texture.
+    + fn update_rec(rec: Rectangle, pixels: local &[Color]) {
+        update_texture_rec(this[0], rec, pixels)
+    }
+    /// Replaces all raw pixel bytes of this texture (any `PixelFormat`).
+    + fn update_bytes(pixels: local &[u8]) {
+        update_texture_bytes(this[0], pixels)
+    }
+    /// Updates a sub-rectangle of this texture using raw pixel bytes (any `PixelFormat`).
+    + fn update_rec_bytes(rec: Rectangle, pixels: local &[u8]) {
+        update_texture_rec_bytes(this[0], rec, pixels)
+    }
+    /// Downloads this texture's pixels back to CPU memory as an `Image`.
+    + fn to_image() Image {
+        return load_image_from_texture(this[0])
+    }
+    /// Returns the full texture rectangle `(0, 0, width, height)`.
+    + fn rect() Rectangle {
+        return Rectangle{ x: 0, y: 0, width: this.width.to(f32), height: this.height.to(f32) }
+    }
+}
+
+extend RenderTexture {
+    /// True when this render texture framebuffer is valid on the GPU.
+    + get is_valid: bool {
+        return is_render_texture_valid(this[0])
+    }
+    /// Color attachment width in pixels.
+    + get width: i32 {
+        return this.texture.width
+    }
+    /// Color attachment height in pixels.
+    + get height: i32 {
+        return this.texture.height
+    }
+    /// Source rectangle with flipped height for drawing this render texture with `draw_texture_rec` / `draw_texture_pro`.
+    + fn source_rect() Rectangle {
+        return Rectangle{ x: 0, y: 0, width: this.texture.width.to(f32), height: -this.texture.height.to(f32) }
+    }
+    /// Unloads this render texture from GPU memory and clears its id. Safe to call more than once.
+    + fn unload() {
+        if this.id == 0 : return
+        let copy = this[0]
+        this.id = 0
+        this.texture = Texture{}
+        this.depth = Texture{}
+        UnloadRenderTexture(copy)
+    }
+}
+
+extend Shader {
+    /// True when this shader is loaded on the GPU.
+    + get is_valid: bool {
+        return is_shader_valid(this[0])
+    }
+    /// Unloads this shader from GPU memory and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if this.id == 0 && !isset(this.locs) : return
+        let copy = this[0]
+        this.id = 0
+        this.locs = null
+        UnloadShader(copy)
+    }
+}
+
+extend Font {
+    /// True when this font is ready to render.
+    + get is_valid: bool {
+        return is_font_valid(this[0])
+    }
+    /// Unloads this font and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if this.texture.id == 0 && !isset(this.recs) && !isset(this.glyphs) : return
+        let copy = this[0]
+        this.base_size = 0
+        this.glyph_count = 0
+        this.glyph_padding = 0
+        this.texture = Texture{}
+        this.recs = null
+        this.glyphs = null
+        UnloadFont(copy)
+    }
+    /// Measures `text` rendered with this font.
+    + fn measure(text: String, font_size: f32, spacing: f32) Vector2 {
+        return measure_text_ex(this[0], text, font_size, spacing)
+    }
+    /// Measures a slice of Unicode codepoints rendered with this font.
+    + fn measure_codepoints(codepoints: local &[i32], font_size: f32, spacing: f32) Vector2 {
+        return measure_text_codepoints(this[0], codepoints, font_size, spacing)
+    }
+    /// Returns the glyph index in this font for a Unicode codepoint.
+    + fn glyph_index(codepoint: i32) i32 {
+        return get_glyph_index(this[0], codepoint)
+    }
+    /// Returns the `GlyphInfo` for a Unicode codepoint.
+    + fn glyph_info(codepoint: i32) GlyphInfo {
+        return get_glyph_info(this[0], codepoint)
+    }
+    /// Returns the atlas rectangle for a Unicode codepoint.
+    + fn glyph_atlas_rec(codepoint: i32) Rectangle {
+        return get_glyph_atlas_rec(this[0], codepoint)
+    }
+}
+
+extend Mesh {
+    /// Computes the axis-aligned bounding box of this mesh's vertices.
+    + fn bounding_box() BoundingBox {
+        return get_mesh_bounding_box(this[0])
+    }
+    /// Unloads CPU and GPU mesh data and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if this.vao_id == 0 && !isset(this.vbo_id) && !isset(this.vertices) && !isset(this.texcoords) &&
+            !isset(this.texcoords2) && !isset(this.normals) && !isset(this.tangents) &&
+            !isset(this.colors) && !isset(this.indices) {
+            return
+        }
+        let copy = this[0]
+        this.vertex_count = 0
+        this.triangle_count = 0
+        this.vertices = null
+        this.texcoords = null
+        this.texcoords2 = null
+        this.normals = null
+        this.tangents = null
+        this.colors = null
+        this.indices = null
+        this.bone_count = 0
+        this.bone_indices = null
+        this.bone_weights = null
+        this.anim_vertices = null
+        this.anim_normals = null
+        this.vao_id = 0
+        this.vbo_id = null
+        UnloadMesh(copy)
+    }
+}
+
+extend Material {
+    /// True when this material has a valid shader and maps array.
+    + get is_valid: bool {
+        return is_material_valid(this[0])
+    }
+    /// Unloads this material and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.maps) && this.shader.id == 0 : return
+        let copy = this[0]
+        this.shader = Shader{}
+        this.maps = null
+        UnloadMaterial(copy)
+    }
+}
+
+extend Model {
+    /// True when this model is valid and ready to draw.
+    + get is_valid: bool {
+        return is_model_valid(this[0])
+    }
+    /// Computes the model's combined bounding box across all meshes.
+    + fn bounding_box() BoundingBox {
+        return get_model_bounding_box(this[0])
+    }
+    /// The number of skeleton bones.
+    + get bone_total: uint {
+        return this.skeleton.bone_count < 0 ? 0 : this.skeleton.bone_count.to(uint)
+    }
+    /// Returns a copy of skeleton bone `index`. Panics when out of bounds.
+    + fn bone(index: uint) BoneInfo {
+        if index >= this.bone_total || !isset(this.skeleton.bones) : panic("Model has no bone " + index)
+        return @ptrv(this.skeleton.bones.@cast(*[BoneInfo]), BoneInfo, index)
+    }
+    /// Returns the material index assigned to mesh `mesh_index`. Panics when out of bounds.
+    + fn mesh_material_index(mesh_index: uint) i32 {
+        if mesh_index >= this.mesh_total || !isset(this.mesh_material) : panic("Model has no mesh " + mesh_index)
+        return @ptrv(this.mesh_material.@cast(*[i32]), i32, mesh_index)
+    }
+    /// Updates model animation pose (vertex buffers and bone matrices).
+    + fn update_animation(anim: ModelAnimation, frame: f32) {
+        update_model_animation(this[0], anim, frame)
+    }
+    /// Updates model animation pose by blending two animations (`blend` in `0..1`).
+    + fn update_animation_ex(anim_a: ModelAnimation, frame_a: f32, anim_b: ModelAnimation, frame_b: f32, blend: f32) {
+        update_model_animation_ex(this[0], anim_a, frame_a, anim_b, frame_b, blend)
+    }
+    /// Checks whether `anim` skeleton matches this model.
+    + fn is_animation_valid(anim: ModelAnimation) bool {
+        return is_model_animation_valid(this[0], anim)
+    }
+    /// Unloads this model (and its owned meshes/materials) and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.meshes) && !isset(this.materials) && !isset(this.mesh_material) &&
+            !isset(this.skeleton.bones) && !isset(this.skeleton.bind_pose) &&
+            !isset(this.current_pose) && !isset(this.bone_matrices) {
+            return
+        }
+        let copy = this[0]
+        this.mesh_count = 0
+        this.material_count = 0
+        this.meshes = null
+        this.materials = null
+        this.mesh_material = null
+        this.skeleton = ModelSkeleton{}
+        this.current_pose = null
+        this.bone_matrices = null
+        UnloadModel(copy)
+    }
+}
+
+extend BoneInfo {
+    /// Returns the bone name as a `String`.
+    + fn bone_name() String {
+        return read_fixed_cstr_32(this.name)
+    }
+}
+
+extend ModelAnimation {
+    /// Number of bones in each pose.
+    + get bone_total: uint {
+        return this.bone_count < 0 ? 0 : this.bone_count.to(uint)
+    }
+    /// Number of animation keyframes.
+    + get keyframe_total: uint {
+        return this.keyframe_count < 0 ? 0 : this.keyframe_count.to(uint)
+    }
+    /// Returns the animation name as a `String`.
+    + fn animation_name() String {
+        return read_fixed_cstr_32(this.name)
+    }
+    /// Returns the `Transform` pose for `(frame, bone)`. Panics when out of bounds.
+    + fn pose(frame: uint, bone: uint) Transform {
+        if frame >= this.keyframe_total || bone >= this.bone_total || !isset(this.keyframe_poses) {
+            panic("ModelAnimation.pose: index out of range")
+        }
+        let frame_pose = @ptrv(this.keyframe_poses.@cast(*[?ptr]), ?ptr, frame)
+        if !isset(frame_pose) : panic("ModelAnimation.pose: null keyframe pose")
+        return @ptrv(frame_pose.@cast(*[Transform]), Transform, bone)
+    }
+}
+
+extend Wave {
+    /// True when this wave holds valid audio samples.
+    + get is_valid: bool {
+        return is_wave_valid(this[0])
+    }
+    /// Duration of this wave in seconds (0 if `sample_rate == 0`).
+    + fn duration() f32 {
+        if this.sample_rate == 0 : return 0
+        return this.frame_count.to(f32) / this.sample_rate.to(f32)
+    }
+    /// Returns a duplicate of this wave.
+    + fn copy() Wave {
+        return wave_copy(this[0])
+    }
+    /// Extracts all samples as normalized 32-bit floats.
+    + fn samples() Array[f32] {
+        return load_wave_samples(this[0])
+    }
+    /// Copies up to `out.length` normalized 32-bit float samples into `out`.
+    + fn samples_in(out: local mut &[f32]) uint {
+        return load_wave_samples_in(this[0], out)
+    }
+    /// Unloads this wave's sample buffer and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.data) : return
+        let copy = this[0]
+        this.frame_count = 0
+        this.sample_rate = 0
+        this.sample_size = 0
+        this.channels = 0
+        this.data = null
+        UnloadWave(copy)
+    }
+}
+
+extend Sound {
+    /// True when this sound is ready to play.
+    + get is_valid: bool {
+        return is_sound_valid(this[0])
+    }
+    /// Duration of this sound in seconds (0 if `sample_rate == 0`).
+    + fn duration() f32 {
+        if this.stream.sample_rate == 0 : return 0
+        return this.frame_count.to(f32) / this.stream.sample_rate.to(f32)
+    }
+    /// Plays this sound.
+    + fn play() {
+        play_sound(this[0])
+    }
+    /// Stops this sound.
+    + fn stop() {
+        stop_sound(this[0])
+    }
+    /// Pauses this sound.
+    + fn pause() {
+        pause_sound(this[0])
+    }
+    /// Resumes this sound.
+    + fn resume() {
+        resume_sound(this[0])
+    }
+    /// True while this sound is playing.
+    + fn is_playing() bool {
+        return is_sound_playing(this[0])
+    }
+    /// Sets volume (1.0 is base level).
+    + fn set_volume(volume: f32) {
+        set_sound_volume(this[0], volume)
+    }
+    /// Sets pitch (1.0 is base level).
+    + fn set_pitch(pitch: f32) {
+        set_sound_pitch(this[0], pitch)
+    }
+    /// Sets stereo pan (0.5 is center).
+    + fn set_pan(pan: f32) {
+        set_sound_pan(this[0], pan)
+    }
+    /// Creates a lightweight playable alias sharing this sound's sample buffer.
+    /// Free the alias with `.unload_alias()`.
+    + fn load_alias() Sound {
+        return load_sound_alias(this[0])
+    }
+    /// Replaces this 32-bit float sound's buffer with `samples`.
+    + fn update(samples: local &[f32]) {
+        update_sound(this[0], samples)
+    }
+    /// Replaces this 32-bit float sound's buffer with `samples`.
+    + fn update_f32(samples: local &[f32]) {
+        update_sound_f32(this[0], samples)
+    }
+    /// Replaces this 16-bit sound's buffer with `samples`.
+    + fn update_i16(samples: local &[i16]) {
+        update_sound_i16(this[0], samples)
+    }
+    /// Replaces this sound's raw PCM buffer with `data`.
+    + fn update_bytes(data: local &[u8]) {
+        update_sound_bytes(this[0], data)
+    }
+    /// Unloads this sound and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.stream.buffer) : return
+        let copy = this[0]
+        this.stream = AudioStream{}
+        this.frame_count = 0
+        UnloadSound(copy)
+    }
+    /// Unloads a sound alias created with `load_alias()`. Safe to call more than once.
+    + fn unload_alias() {
+        if !isset(this.stream.buffer) : return
+        let copy = this[0]
+        this.stream = AudioStream{}
+        this.frame_count = 0
+        UnloadSoundAlias(copy)
+    }
+}
+
+extend Music {
+    /// True when this music stream is valid.
+    + get is_valid: bool {
+        return is_music_valid(this[0])
+    }
+    /// Starts playing this music stream.
+    + fn play() {
+        play_music_stream(this[0])
+    }
+    /// Stops playing this music stream.
+    + fn stop() {
+        stop_music_stream(this[0])
+    }
+    /// Pauses this music stream.
+    + fn pause() {
+        pause_music_stream(this[0])
+    }
+    /// Resumes this music stream.
+    + fn resume() {
+        resume_music_stream(this[0])
+    }
+    /// Refills streaming buffers; call once per frame while playing.
+    + fn update() {
+        update_music_stream(this[0])
+    }
+    /// True while this music stream is playing.
+    + fn is_playing() bool {
+        return is_music_stream_playing(this[0])
+    }
+    /// Seeks to `position` in seconds.
+    + fn seek(position: f32) {
+        seek_music_stream(this[0], position)
+    }
+    /// Sets volume (1.0 is base level).
+    + fn set_volume(volume: f32) {
+        set_music_volume(this[0], volume)
+    }
+    /// Sets pitch (1.0 is base level).
+    + fn set_pitch(pitch: f32) {
+        set_music_pitch(this[0], pitch)
+    }
+    /// Sets stereo pan (0.5 is center).
+    + fn set_pan(pan: f32) {
+        set_music_pan(this[0], pan)
+    }
+    /// Total duration of this music track in seconds.
+    + fn time_length() f32 {
+        return get_music_time_length(this[0])
+    }
+    /// Current playback position in seconds.
+    + fn time_played() f32 {
+        return get_music_time_played(this[0])
+    }
+    /// Unloads this music stream and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.ctx_data) && !isset(this.stream.buffer) : return
+        let copy = this[0]
+        this.stream = AudioStream{}
+        this.frame_count = 0
+        this.looping = false
+        this.ctx_type = 0
+        this.ctx_data = null
+        UnloadMusicStream(copy)
+    }
+}
+
+extend AudioStream {
+    /// True when this audio stream is initialized.
+    + get is_valid: bool {
+        return is_audio_stream_valid(this[0])
+    }
+    /// Starts playing this audio stream.
+    + fn play() {
+        play_audio_stream(this[0])
+    }
+    /// Stops playing this audio stream.
+    + fn stop() {
+        stop_audio_stream(this[0])
+    }
+    /// Pauses this audio stream.
+    + fn pause() {
+        pause_audio_stream(this[0])
+    }
+    /// Resumes this audio stream.
+    + fn resume() {
+        resume_audio_stream(this[0])
+    }
+    /// True while this audio stream is playing.
+    + fn is_playing() bool {
+        return is_audio_stream_playing(this[0])
+    }
+    /// True when any audio stream buffer needs refilling.
+    + fn is_processed() bool {
+        return is_audio_stream_processed(this[0])
+    }
+    /// Sets volume (1.0 is base level).
+    + fn set_volume(volume: f32) {
+        set_audio_stream_volume(this[0], volume)
+    }
+    /// Sets pitch (1.0 is base level).
+    + fn set_pitch(pitch: f32) {
+        set_audio_stream_pitch(this[0], pitch)
+    }
+    /// Sets stereo pan (0.5 is center).
+    + fn set_pan(pan: f32) {
+        set_audio_stream_pan(this[0], pan)
+    }
+    /// Feeds 32-bit float PCM samples into this 32-bit stream.
+    + fn update_f32(samples: local &[f32]) {
+        update_audio_stream_f32(this[0], samples)
+    }
+    /// Feeds signed 16-bit PCM samples into this 16-bit stream.
+    + fn update_i16(samples: local &[i16]) {
+        update_audio_stream_i16(this[0], samples)
+    }
+    /// Feeds raw PCM bytes into this stream.
+    + fn update_bytes(data: local &[u8]) {
+        update_audio_stream_bytes(this[0], data)
+    }
+    /// Unloads this audio stream and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.buffer) : return
+        let copy = this[0]
+        this.buffer = null
+        this.processor = null
+        this.sample_rate = 0
+        this.sample_size = 0
+        this.channels = 0
+        UnloadAudioStream(copy)
+    }
+}
+
+extend AutomationEventList {
+    /// Unloads this automation event list and clears its handle. Safe to call more than once.
+    + fn unload() {
+        if !isset(this.events) : return
+        let copy = this[0]
+        this.capacity = 0
+        this.count = 0
+        this.events = null
+        UnloadAutomationEventList(copy)
+    }
+}
+
+// Zero-allocation scoped rendering helpers (guaranteed matching end_* via defer)
+
+/// Runs `body` between `begin_drawing()` and `end_drawing()`.
++ fn drawing(body: local fn()()) {
+    begin_drawing()
+    defer end_drawing()
+    body()
+}
+
+/// Runs `body` inside a 2D camera block (`begin_mode_2d` / `end_mode_2d`).
++ fn mode_2d(camera: Camera2D, body: local fn()()) {
+    begin_mode_2d(camera)
+    defer end_mode_2d()
+    body()
+}
+
+/// Runs `body` inside a 3D camera block (`begin_mode_3d` / `end_mode_3d`).
++ fn mode_3d(camera: Camera3D, body: local fn()()) {
+    begin_mode_3d(camera)
+    defer end_mode_3d()
+    body()
+}
+
+/// Runs `body` rendering into `target` (`begin_texture_mode` / `end_texture_mode`).
++ fn texture_mode(target: RenderTexture, body: local fn()()) {
+    begin_texture_mode(target)
+    defer end_texture_mode()
+    body()
+}
+
+/// Runs `body` with `shader` active (`begin_shader_mode` / `end_shader_mode`).
++ fn shader_mode(shader: Shader, body: local fn()()) {
+    begin_shader_mode(shader)
+    defer end_shader_mode()
+    body()
+}
+
+/// Runs `body` with `mode` blending active (`begin_blend_mode` / `end_blend_mode`).
++ fn blend_mode(mode: BlendMode, body: local fn()()) {
+    begin_blend_mode(mode)
+    defer end_blend_mode()
+    body()
+}
+
+/// Runs `body` clipped to the screen scissor rectangle (`begin_scissor_mode` / `end_scissor_mode`).
++ fn scissor_mode(x: i32, y: i32, width: i32, height: i32, body: local fn()()) {
+    begin_scissor_mode(x, y, width, height)
+    defer end_scissor_mode()
+    body()
+}
+
+/// Runs `body` inside VR stereo mode (`begin_vr_stereo_mode` / `end_vr_stereo_mode`).
++ fn vr_stereo_mode(config: VrStereoConfig, body: local fn()()) {
+    begin_vr_stereo_mode(config)
+    defer end_vr_stereo_mode()
+    body()
+}

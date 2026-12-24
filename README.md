@@ -35,7 +35,7 @@ fn main() {
 
 ## Requirements
 
-Valk 0.7.7 or newer.
+Valk 0.12.0 or newer.
 
 raylib 6.0 on the system. Every raylib release on
 [GitHub](https://github.com/raysan5/raylib/releases/tag/6.0) has the library for each
@@ -82,7 +82,9 @@ vman install github.com/0xlorenz/valk-raylib
   `FontType`, `TraceLogLevel`, ... Flags that are combined keep their C names:
   `raylib.set_config_flags(raylib.FLAG_MSAA_4X_HINT | raylib.FLAG_VSYNC_HINT)`.
 - **Colors** are values: `raylib.RED`, `raylib.RAYWHITE`, or `raylib.Color.rgb(20, 30, 40)` /
-  `raylib.Color.rgba(...)`, with methods `alpha`, `equals`, `lerp`, `tint`, `to_hsv`.
+  `raylib.Color.rgba(...)` / `from_hsv` / `from_hex` / `from_hex_rgb` / `from_normalized`,
+  with `==`, `alpha`, `equals`, `lerp`, `tint`, `brightness`, `contrast`, `alpha_blend`,
+  `normalize`, `to_hsv`, `to_hex`.
 - **Functions that change a struct in place** are methods of it: `ImageFlipVertical(&image)`
   is `image.flip_vertical()`, `ImageDrawRectangle(&image, ...)` is `image.draw_rectangle(...)`,
   `ImageKernelConvolution(&image, kernel)` is `image.kernel_convolution(kernel)`,
@@ -97,17 +99,44 @@ vman install github.com/0xlorenz/valk-raylib
 Hot-path operations provide both a simple allocating API and a zero-copy / buffer-reusing
 counterpart (`*_in`, `*_into`, dirty-rect and in-place GPU updates):
 
-- **Math (`src/math.valk`).**
-  - `Vector2` and `Vector3`: `+`, `-`, `scale`, `multiply`, `negate`, `dot`, `cross`, `length`,
-    `length_sqr`, `distance`, `distance_sqr`, `normalize`, `lerp`, `clamp`, `reflect`, `min`,
-    `max`, `move_towards`, `angle`, `almost_equals`, `rotate`, `transform`,
-    `rotate_by_axis_angle`, `rotate_by_quaternion`.
-  - `Quaternion` (`Vector4`): `identity`, `from_axis_angle`, `from_euler`, `to_euler`,
-    `to_matrix`, `from_matrix`, `multiply`, `normalize`, `invert`, `lerp`, `nlerp`, `slerp`,
-    `rotate_vector3`, `dot`, `length`, `length_sqr`, `almost_equals`.
-  - `Matrix`: `identity`, `translate`, `scaling`, `rotate`, `rotate_x`, `rotate_y`, `rotate_z`,
-    `multiply`, `transpose`, `determinant`, `invert`, `look_at`, `perspective`, `ortho`.
-  - `Rectangle`: `contains`, `overlaps`, `intersection`, `center`, `size`, `position`.
+- **Math, Easing & 3D Splines (`src/math.valk`).**
+  - `Vector2` and `Vector3`: `+`, `-`, `*`, `/`, `==`, `zero`, `one`, `new`, `scale`, `multiply`,
+    `divide`, `negate`, `invert`, `dot`, `cross`, `perp`/`perpendicular`, `length`, `length_sqr`,
+    `distance`, `distance_sqr`, `normalize`, `project`, `reject`, `lerp`, `cubic_hermite`, `clamp`,
+    `clamp_length`, `reflect`, `refract`, `min`, `max`, `move_towards`, `angle`, `line_angle`,
+    `barycenter`, `unproject`, `almost_equals`, `rotate`, `transform`, `rotate_by_axis_angle`,
+    `rotate_by_quaternion`.
+  - `Quaternion` (`Vector4`): `+`, `-`, `*`, `/`, `==`, `identity`, `from_axis_angle`,
+    `to_axis_angle`, `from_vector3_to_vector3`, `from_euler`, `to_euler`, `to_matrix`,
+    `from_matrix`, `multiply`, `conjugate`, `normalize`, `invert`, `transform`, `lerp`, `nlerp`,
+    `slerp`, `cubic_hermite_spline`, `rotate_vector3`, `dot`, `length`, `length_sqr`,
+    `almost_equals`.
+  - `Matrix` & `Transform`: `+`, `-`, `*`, `==`, `identity`, `translate`, `scale`/`scaling`,
+    `rotate`, `rotate_x`, `rotate_y`, `rotate_z`, `rotate_xyz`, `rotate_zyx`, `compose`,
+    `decompose`, `multiply`, `transpose`, `trace`, `determinant`, `invert`, `look_at`,
+    `perspective`, `frustum`, `ortho`, `to_float16`, `Transform.identity`/`to_matrix`/`lerp`.
+  - `Rectangle`, `BoundingBox`, `Ray`: `==`, containment/overlap/intersection/union/expand/inset,
+    `BoundingBox` `from_center_size`/`center`/`size`/`extents`/`expand`/`merge`/`transform`,
+    `Ray` `point_at`/`hit_sphere`/`hit_box`/`hit_mesh`/`hit_triangle`/`hit_quad`/`hit_plane`.
+  - Scalar math, 28 easing functions (`ease_in_*`, `ease_out_*`, `ease_in_out_*`), and 3D curves
+    (`clamp`, `lerp`, `inverse_lerp`, `remap`, `wrap`, `move_towards`, `smoothstep`,
+    `smootherstep`, `damp`, `angle_diff`, `lerp_angle`, `bezier_quadratic_3d`,
+    `bezier_cubic_3d`, `catmull_rom_3d`).
+
+- **Cameras (`src/camera.valk`).**
+  - `Camera2D`: `screen_to_world`, `world_to_screen`, `matrix`, `visible_bounds`, `zoom_at`,
+    `follow`.
+  - `Camera3D`: `world_to_screen`, `world_to_screen_ex`, `screen_to_world_ray`,
+    `screen_to_world_ray_ex`, `matrix`, `projection_matrix`, `forward`, `right`, `up_unit`,
+    `move_forward`, `move_right`, `move_up`, `move_to_target`, `yaw`, `pitch`, `roll`.
+
+- **Resource Lifecycle & Scoped Rendering (`src/resources.valk`).**
+  - Safe `.is_valid`, idempotent `.unload()`, and convenience methods on `Image`, `Texture`,
+    `RenderTexture`, `Shader`, `Font`, `Mesh`, `Material`, `Model`, `ModelAnimation`,
+    `BoneInfo`, `Wave`, `Sound`, `Music`, `AudioStream`, and `AutomationEventList`.
+  - Zero-allocation scoped draw blocks (`local fn` callbacks with `defer end_*`): `drawing`,
+    `mode_2d`, `mode_3d`, `texture_mode`, `shader_mode`, `blend_mode`, `scissor_mode`,
+    `vr_stereo_mode`.
 
 - **Meshes (`src/mesh.valk`).**
   - **`MeshBuilder`** collects vertices in reusable arrays (`reserve`, `vertex`, `triangle`,
@@ -133,7 +162,8 @@ counterpart (`*_in`, `*_into`, dirty-rect and in-place GPU updates):
 
 - **Pixels & Textures (`src/helpers.valk`).**
   - Ergonomic: `load_image_colors(image)`, `load_image_palette(image, max_palette_size)`,
-    `update_texture(texture, pixels)`.
+    `update_texture(texture, pixels)`, `get_pixel_color(bytes, format)`,
+    `set_pixel_color(bytes, color, format)`.
   - Zero-copy / buffer-reusing: `load_image_colors_in(image, out)` (direct `mem.copy_bytes`
     fast path for RGBA images with zero allocations), `load_image_palette_in(image, out)`,
     dirty-rect `update_texture_rec(texture, rec, pixels)`, and format-general
@@ -147,16 +177,17 @@ counterpart (`*_in`, `*_into`, dirty-rect and in-place GPU updates):
     `export_image_to_memory_into(image, file_type, byte_buffer)` and
     `export_image_to_memory_in(image, file_type, slice)`.
   - Safe owned handles (bounds-checked `.get(i)`, `.length`, `.is_valid`, idempotent `.unload()`):
-    `FontGlyphs` (`load_font_data`), `ModelAnimations` (`load_model_animations`), and
-    `MaterialList` (`load_materials`).
+    `FontGlyphs` (`load_font_data`, `.gen_atlas` / `gen_image_font_atlas`),
+    `ModelAnimations` (`load_model_animations`), and `MaterialList` (`load_materials`).
 
 - **Shaders (`src/helpers.valk`).**
   - `shader.location("name")`, `shader.attrib_location("name")`, `shader.get_location(index)`,
     `shader.set_location(index, loc)`.
-  - Scalars & samplers: `set_float`, `set_int`, `set_uint`, `set_vec2`, `set_vec3`, `set_vec4`,
-    `set_color`, `set_matrix`, `set_texture`.
+  - Scalars & samplers: `set_bool`, `set_float`, `set_int`, `set_uint`, `set_ivec2`/`3`/`4`,
+    `set_uivec2`/`3`/`4`, `set_vec2`, `set_vec3`, `set_vec4`, `set_color`, `set_matrix`,
+    `set_texture`.
   - Uniform arrays (`SetShaderValueV`): `set_floats`, `set_ints`, `set_uints`, `set_vec2s`,
-    `set_vec3s`, `set_vec4s`, `set_colors`.
+    `set_vec3s`, `set_vec4s`, `set_colors` (stack-buffered zero-alloc fast path for up to 32 colors).
 
 - **Models & Materials (`src/helpers.valk`).**
   - `material.map(map)`, `material.set_color(map, color)`, `material.set_value(map, value)`.
@@ -171,11 +202,16 @@ counterpart (`*_in`, `*_into`, dirty-rect and in-place GPU updates):
     `update_audio_stream_f32`, `update_audio_stream_i16`, `update_audio_stream_bytes`,
     `update_sound`, `update_sound_f32`, `update_sound_i16`, `update_sound_bytes`.
 
-- **Lists & Collisions (`src/helpers.valk`).**
+- **Lists, Collisions, Data & System (`src/helpers.valk`).**
   - `FilePathList`: `.length`, `.get(i)`, `.to_array()`, and reusable `.read_into(out)`.
   - `AutomationEventList`: `load_automation_event_list("")` for an empty list, `.set_active()`,
     `clear_automation_event_list()`, `.length`, `.get(i)`, `.to_array()`, `.read_into(out)`.
   - `check_collision_lines(...)` returns `?Vector2`.
+  - `load_random_sequence` / `load_random_sequence_in`, `get_window_handle`,
+    `load_file_data` / `load_file_data_into`, `save_file_data`, `load_file_text`,
+    `export_data_as_code`, `compress_data` / `compress_data_into`, `decompress_data` /
+    `decompress_data_into`, `encode_data_base64` / `decode_data_base64`, `compute_crc32`,
+    `compute_md5`, `compute_sha1`, `compute_sha256`.
 
 Things raylib unloads stay yours to unload, exactly once: `unload_texture`, `unload_model`
 (which frees its meshes and materials too), `unload_image`, `unload_shader`, and `.unload()`

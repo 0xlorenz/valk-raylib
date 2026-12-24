@@ -177,6 +177,8 @@ alias TextureCubemap for Texture
 ## Functions for 'main'
 
 ```js
+// Shortest signed angular difference from `from` to `to` in radians (`[-PI, PI]`).
++ fn angle_diff(from: f32, to: f32) f32
 // Begin blending mode (alpha, additive, multiplied, subtract, custom).
 + fn begin_blend_mode(mode: BlendMode) void
 // Setup canvas (framebuffer) to start drawing.
@@ -193,6 +195,14 @@ alias TextureCubemap for Texture
 + fn begin_texture_mode(target: RenderTexture) void
 // Begin stereo rendering (requires VR simulator).
 + fn begin_vr_stereo_mode(config: VrStereoConfig) void
+// Evaluates a 3D cubic Bezier curve at `t` in `[0, 1]`.
++ fn bezier_cubic_3d(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: f32) Vector3
+// Evaluates a 3D quadratic Bezier curve at `t` in `[0, 1]`.
++ fn bezier_quadratic_3d(p0: Vector3, p1: Vector3, p2: Vector3, t: f32) Vector3
+// Runs `body` with `mode` blending active (`begin_blend_mode` / `end_blend_mode`).
++ fn blend_mode(mode: BlendMode, body: local fn()()) void
+// Evaluates a 3D uniform Catmull-Rom spline segment between `p1` and `p2` at `t` in `[0, 1]`.
++ fn catmull_rom_3d(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: f32) Vector3
 // Change working directory, return true on success.
 + fn change_directory(dir_path: String) bool
 // Check collision between box and sphere.
@@ -221,6 +231,8 @@ alias TextureCubemap for Texture
 + fn check_collision_recs(rec1: Rectangle, rec2: Rectangle) bool
 // Check collision between two spheres.
 + fn check_collision_spheres(center1: Vector3, radius1: f32, center2: Vector3, radius2: f32) bool
+// Clamps `value` between `min` and `max`.
++ fn clamp(value: f32, min: f32, max: f32) f32
 // Detaches any active automation event list from raylib (`SetAutomationEventList(NULL)`).
 + fn clear_automation_event_list() void
 // Set background color (framebuffer clear color).
@@ -255,6 +267,26 @@ alias TextureCubemap for Texture
 + fn color_to_hsv(color: Color) Vector3
 // Get hexadecimal value for a Color (0xRRGGBBAA).
 + fn color_to_int(color: Color) i32
+// Compresses `data` with raylib's DEFLATE compressor. Returns an empty array on failure.
++ fn compress_data(data: local &[u8]) Array[u8]
+// Compresses `data` into a reusable `ByteBuffer` (appending bytes), returning bytes written.
++ fn compress_data_into(data: local &[u8], out: ByteBuffer) uint
+// Computes the CRC32 checksum of `data`.
++ fn compute_crc32(data: local &[u8]) u32
+// Computes the MD5 hash of `data` as 4 `u32` words (16 bytes).
++ fn compute_md5(data: local &[u8]) [u32 x 4]
+// Computes the SHA-1 hash of `data` as 5 `u32` words (20 bytes).
++ fn compute_sha1(data: local &[u8]) [u32 x 5]
+// Computes the SHA-256 hash of `data` as 8 `u32` words (32 bytes).
++ fn compute_sha256(data: local &[u8]) [u32 x 8]
+// Frame-rate independent exponential smoothing towards `target`. Larger `lambda` converges faster; `dt` is the frame delta time in seconds.
++ fn damp(current: f32, target: f32, lambda: f32, dt: f32) f32
+// Decodes a Base64 string to bytes.
++ fn decode_data_base64(text: String) Array[u8]
+// Decompresses DEFLATE-compressed `data`. Returns an empty array on failure.
++ fn decompress_data(data: local &[u8]) Array[u8]
+// Decompresses DEFLATE-compressed `data` into a reusable `ByteBuffer` (appending bytes), returning bytes written.
++ fn decompress_data_into(data: local &[u8], out: ByteBuffer) uint
 // Check if a directory path exists.
 + fn directory_exists(dir_path: String) bool
 // Disables cursor (lock cursor).
@@ -447,10 +479,70 @@ alias TextureCubemap for Texture
 + fn draw_triangle_strip(points: local &[Vector2], color: Color) void
 // Draw a triangle strip defined by points.
 + fn draw_triangle_strip_3d(points: local &[Vector3], color: Color) void
+// Runs `body` between `begin_drawing()` and `end_drawing()`.
++ fn drawing(body: local fn()()) void
+// Back ease-in (slight anticipation overshoot).
++ fn ease_in_back(t: f32) f32
+// Bounce ease-in.
++ fn ease_in_bounce(t: f32) f32
+// Circular ease-in.
++ fn ease_in_circ(t: f32) f32
+// Cubic ease-in.
++ fn ease_in_cubic(t: f32) f32
+// Elastic ease-in.
++ fn ease_in_elastic(t: f32) f32
+// Exponential ease-in.
++ fn ease_in_expo(t: f32) f32
+// Back ease-in-out.
++ fn ease_in_out_back(t: f32) f32
+// Bounce ease-in-out.
++ fn ease_in_out_bounce(t: f32) f32
+// Circular ease-in-out.
++ fn ease_in_out_circ(t: f32) f32
+// Cubic ease-in-out.
++ fn ease_in_out_cubic(t: f32) f32
+// Elastic ease-in-out.
++ fn ease_in_out_elastic(t: f32) f32
+// Exponential ease-in-out.
++ fn ease_in_out_expo(t: f32) f32
+// Quadratic ease-in-out.
++ fn ease_in_out_quad(t: f32) f32
+// Quartic ease-in-out.
++ fn ease_in_out_quart(t: f32) f32
+// Sine ease-in-out.
++ fn ease_in_out_sine(t: f32) f32
+// Quadratic ease-in.
++ fn ease_in_quad(t: f32) f32
+// Quartic ease-in.
++ fn ease_in_quart(t: f32) f32
+// Sine ease-in.
++ fn ease_in_sine(t: f32) f32
+// Linear easing.
++ fn ease_linear(t: f32) f32
+// Back ease-out (slight landing overshoot).
++ fn ease_out_back(t: f32) f32
+// Bounce ease-out.
++ fn ease_out_bounce(t: f32) f32
+// Circular ease-out.
++ fn ease_out_circ(t: f32) f32
+// Cubic ease-out.
++ fn ease_out_cubic(t: f32) f32
+// Elastic ease-out.
++ fn ease_out_elastic(t: f32) f32
+// Exponential ease-out.
++ fn ease_out_expo(t: f32) f32
+// Quadratic ease-out.
++ fn ease_out_quad(t: f32) f32
+// Quartic ease-out.
++ fn ease_out_quart(t: f32) f32
+// Sine ease-out.
++ fn ease_out_sine(t: f32) f32
 // Enables cursor (unlock cursor).
 + fn enable_cursor() void
 // Enable waiting for events on EndDrawing(), no automatic event polling.
 + fn enable_event_waiting() void
+// Encodes `data` as a Base64 string.
++ fn encode_data_base64(data: local &[u8]) String
 // End blending mode (reset to default: alpha blending).
 + fn end_blend_mode() void
 // End canvas drawing and swap buffers (double buffering).
@@ -469,6 +561,8 @@ alias TextureCubemap for Texture
 + fn end_vr_stereo_mode() void
 // Export automation events list as text file.
 + fn export_automation_event_list(list: AutomationEventList, file_name: String) bool
+// Exports raw bytes as a C header (`.h`) file, returning true on success.
++ fn export_data_as_code(data: local &[u8], file_name: String) bool
 // Export font as code file, returns true on success.
 + fn export_font_as_code(font: Font, file_name: String) bool
 // Export image data to file, returns true on success.
@@ -511,6 +605,8 @@ alias TextureCubemap for Texture
 + fn gen_image_checked(width: i32, height: i32, checks_x: i32, checks_y: i32, col1: Color, col2: Color) Image
 // Generate image: plain color.
 + fn gen_image_color(width: i32, height: i32, color: Color) Image
+// Packs `glyphs` into an atlas `Image` along with per-glyph source rectangles. `pack_method`: 0 = default packing, 1 = skyline packing.
++ fn gen_image_font_atlas(glyphs: FontGlyphs, font_size: i32, padding: i32 (4), pack_method: i32 (0)) FontAtlas
 // Generate image: linear gradient, direction in degrees [0..360], 0=Vertical gradient.
 + fn gen_image_gradient_linear(width: i32, height: i32, direction: i32, start: Color, end: Color) Image
 // Generate image: radial gradient.
@@ -655,6 +751,8 @@ alias TextureCubemap for Texture
 + fn get_music_time_length(music: Music) f32
 // Get current music time played (in seconds).
 + fn get_music_time_played(music: Music) f32
+// Reads a single pixel color from raw pixel bytes in an uncompressed `PixelFormat`. Panics if `format` is compressed or `data` is smaller than one pixel.
++ fn get_pixel_color(data: local &[u8], format: PixelFormat) Color
 // Get pixel data size in bytes for certain format.
 + fn get_pixel_data_size(width: i32, height: i32, format: PixelFormat) i32
 // Get previous directory path for a given path (uses static string).
@@ -715,6 +813,8 @@ alias TextureCubemap for Texture
 + fn get_touch_x() i32
 // Get touch position Y for touch point 0 (relative to screen size).
 + fn get_touch_y() i32
+// Returns the native window handle (platform-specific opaque pointer, or null before `init_window`).
++ fn get_window_handle() ?ptr
 // Get window position XY on monitor.
 + fn get_window_position() Vector2
 // Get window scale DPI factor.
@@ -743,6 +843,8 @@ alias TextureCubemap for Texture
 + fn init_audio_device() void
 // Initialize window and OpenGL context.
 + fn init_window(width: i32, height: i32, title: String) void
+// Normalizes `value` within `[start, end]` into `[0, 1]`. Returns 0 when `start == end`.
++ fn inverse_lerp(start: f32, end: f32, value: f32) f32
 // Check if audio device has been initialized successfully.
 + fn is_audio_device_ready() bool
 // Check if audio stream is playing.
@@ -835,6 +937,10 @@ alias TextureCubemap for Texture
 + fn is_window_resized() bool
 // Check if one specific window flag is enabled.
 + fn is_window_state(flag: u32) bool
+// Linearly interpolates between `start` and `end` by `amount`.
++ fn lerp(start: f32, end: f32, amount: f32) f32
+// Interpolates between two angles in radians along the shortest arc.
++ fn lerp_angle(from: f32, to: f32, amount: f32) f32
 // Load audio stream (to stream raw audio pcm data).
 + fn load_audio_stream(sample_rate: u32, sample_size: u32, channels: u32) AudioStream
 // Load automation events list from file, NULL for empty list, capacity = MAX_AUTOMATION_EVENTS.
@@ -845,6 +951,12 @@ alias TextureCubemap for Texture
 + fn load_directory_files_ex(base_path: String, filter: String, scan_subdirs: bool) FilePathList
 // Load dropped filepaths.
 + fn load_dropped_files() FilePathList
+// Loads a file into a byte array using raylib's file loader. Returns an empty array on failure.
++ fn load_file_data(file_name: String) Array[u8]
+// Loads a file into a reusable `ByteBuffer` (appending bytes), returning how many bytes were read.
++ fn load_file_data_into(file_name: String, out: ByteBuffer) uint
+// Loads a text file into a `String` using raylib's file loader. Returns `""` on failure.
++ fn load_file_text(file_name: String) String
 // Load font from file into GPU memory (VRAM).
 + fn load_font(file_name: String) Font
 // Loads glyph data from an in-memory font buffer (e.g. TTF/OTF bytes) into a safe owned `FontGlyphs` handle. Free the returned handle with `.unload()`.
@@ -893,6 +1005,10 @@ alias TextureCubemap for Texture
 + fn load_music_stream(file_name: String) Music
 // Loads a `Music` stream from an in-memory buffer (e.g. `".ogg"`, `".mp3"`, `".wav"`). Note: raylib reads from `data` while streaming; keep the backing buffer alive until `unload_music_stream`. Panics if `data.length` exceeds `i32.$max`.
 + fn load_music_stream_from_memory(file_type: String, data: local &[u8]) Music
+// Generates `count` unique random integers in `[min, max]` (no values repeated). Returns an empty array if `count == 0`, `min > max`, or `count` exceeds the range size.
++ fn load_random_sequence(count: uint, min: i32, max: i32) Array[i32]
+// Fills `out` with unique random integers in `[min, max]`, returning how many values were written. Returns 0 if `out` is empty, `min > max`, or `out.length` exceeds the range size.
++ fn load_random_sequence_in(min: i32, max: i32, out: local mut &[i32]) uint
 // Load texture for rendering (framebuffer).
 + fn load_render_texture(width: i32, height: i32) RenderTexture
 // Load shader from files and bind default locations.
@@ -935,6 +1051,12 @@ alias TextureCubemap for Texture
 + fn mesh_from_slices(positions: local &[Vector3], texcoords: local &[Vector2] ([Vector2]{}), normals: local &[Vector3] ([Vector3]{}), colors: local &[Color] ([Color]{}), indices: local &[u16] ([u16]{}), upload: bool (true), dynamic: bool (false), keep_data: bool (true)) Mesh
 // Set window state: minimized, if resizable.
 + fn minimize_window() void
+// Runs `body` inside a 2D camera block (`begin_mode_2d` / `end_mode_2d`).
++ fn mode_2d(camera: Camera2D, body: local fn()()) void
+// Runs `body` inside a 3D camera block (`begin_mode_3d` / `end_mode_3d`).
++ fn mode_3d(camera: Camera3D, body: local fn()()) void
+// Moves `current` towards `target` by at most `max_delta`.
++ fn move_towards(current: f32, target: f32, max_delta: f32) f32
 // Open URL with default system browser (if available).
 + fn open_url(url: String) void
 // Pause audio stream.
@@ -953,6 +1075,8 @@ alias TextureCubemap for Texture
 + fn play_sound(sound: Sound) void
 // Register all input events.
 + fn poll_input_events() void
+// Remaps `value` from `[in_start, in_end]` to `[out_start, out_end]`.
++ fn remap(value: f32, in_start: f32, in_end: f32, out_start: f32, out_end: f32) f32
 // Restore window from being minimized/maximized.
 + fn restore_window() void
 // Resume audio stream.
@@ -961,8 +1085,12 @@ alias TextureCubemap for Texture
 + fn resume_music_stream(music: Music) void
 // Resume a paused sound.
 + fn resume_sound(sound: Sound) void
+// Writes `data` to `file_name` using raylib's file saver, returning true on success.
++ fn save_file_data(file_name: String, data: local &[u8]) bool
 // Save text data to file (write), string must be '\0' terminated, returns true on success.
 + fn save_file_text(file_name: String, text: String) bool
+// Runs `body` clipped to the screen scissor rectangle (`begin_scissor_mode` / `end_scissor_mode`).
++ fn scissor_mode(x: i32, y: i32, width: i32, height: i32, body: local fn()()) void
 // Seek music to a position (in seconds).
 + fn seek_music_stream(music: Music, position: f32) void
 // Default size for new audio streams.
@@ -1003,6 +1131,8 @@ alias TextureCubemap for Texture
 + fn set_music_pitch(music: Music, pitch: f32) void
 // Set volume for music (1.0 is max level).
 + fn set_music_volume(music: Music, volume: f32) void
+// Writes a single pixel color into raw pixel bytes in an uncompressed `PixelFormat`. Panics if `format` is compressed or `data` is smaller than one pixel.
++ fn set_pixel_color(data: local mut &[u8], color: Color, format: PixelFormat) void
 // Set the seed for the random number generator.
 + fn set_random_seed(seed: u32) void
 // Set shader uniform value (matrix 4x4).
@@ -1049,8 +1179,14 @@ alias TextureCubemap for Texture
 + fn set_window_state(flags: u32) void
 // Set title for window.
 + fn set_window_title(title: String) void
+// Runs `body` with `shader` active (`begin_shader_mode` / `end_shader_mode`).
++ fn shader_mode(shader: Shader, body: local fn()()) void
 // Shows cursor.
 + fn show_cursor() void
+// Ken Perlin's quintic smooth interpolation between 0 and 1 for `x` in `[edge0, edge1]`.
++ fn smootherstep(edge0: f32, edge1: f32, x: f32) f32
+// Smooth Hermite interpolation between 0 and 1 for `x` in `[edge0, edge1]`.
++ fn smoothstep(edge0: f32, edge1: f32, x: f32) f32
 // Start recording automation events (AutomationEventList must be set).
 + fn start_automation_event_recording() void
 // Stop audio stream.
@@ -1065,6 +1201,8 @@ alias TextureCubemap for Texture
 + fn swap_screen_buffer() void
 // Takes a screenshot of current screen (filename extension defines format).
 + fn take_screenshot(file_name: String) void
+// Runs `body` rendering into `target` (`begin_texture_mode` / `end_texture_mode`).
++ fn texture_mode(target: RenderTexture, body: local fn()()) void
 // Toggle window state: borderless windowed, resizes window to match monitor resolution.
 + fn toggle_borderless_windowed() void
 // Toggle window state: fullscreen/windowed, resizes monitor to match window resolution.
@@ -1131,12 +1269,16 @@ alias TextureCubemap for Texture
 + fn update_texture_rec(texture: Texture, rec: Rectangle, pixels: local &[Color]) void
 // Updates a sub-rectangle of a texture of any `PixelFormat` using raw pixel bytes. Validates that `rec` fits in the texture and `pixels.length` matches `get_pixel_data_size`.
 + fn update_texture_rec_bytes(texture: Texture, rec: Rectangle, pixels: local &[u8]) void
+// Runs `body` inside VR stereo mode (`begin_vr_stereo_mode` / `end_vr_stereo_mode`).
++ fn vr_stereo_mode(config: VrStereoConfig, body: local fn()()) void
 // Wait for some time (halt program execution).
 + fn wait_time(seconds: f64) void
 // Copy a wave to a new wave.
 + fn wave_copy(wave: Wave) Wave
 // Check if application should close (KEY_ESCAPE pressed or windows close icon clicked).
 + fn window_should_close() bool
+// Wraps `value` into the cyclic range `[min, max)`.
++ fn wrap(value: f32, min: f32, max: f32) f32
 ```
 
 ## Classes for 'main'
@@ -1154,6 +1296,35 @@ alias TextureCubemap for Texture
     + sample_rate: u32
     // Bit depth (bits per sample): 8, 16, 32 (24 not supported).
     + sample_size: u32
+
+    // True while this audio stream is playing.
+    + fn is_playing() bool
+    // True when any audio stream buffer needs refilling.
+    + fn is_processed() bool
+    // True when this audio stream is initialized.
+    + get is_valid: bool
+    // Pauses this audio stream.
+    + fn pause() void
+    // Starts playing this audio stream.
+    + fn play() void
+    // Resumes this audio stream.
+    + fn resume() void
+    // Sets stereo pan (0.5 is center).
+    + fn set_pan(pan: f32) void
+    // Sets pitch (1.0 is base level).
+    + fn set_pitch(pitch: f32) void
+    // Sets volume (1.0 is base level).
+    + fn set_volume(volume: f32) void
+    // Stops playing this audio stream.
+    + fn stop() void
+    // Unloads this audio stream and clears its handle. Safe to call more than once.
+    + fn unload() void
+    // Feeds raw PCM bytes into this stream.
+    + fn update_bytes(data: local &[u8]) void
+    // Feeds 32-bit float PCM samples into this 32-bit stream.
+    + fn update_f32(samples: local &[f32]) void
+    // Feeds signed 16-bit PCM samples into this 16-bit stream.
+    + fn update_i16(samples: local &[i16]) void
 }
 ```
 
@@ -1189,6 +1360,18 @@ alias TextureCubemap for Texture
     + fn set_active() void
     // Copies every recorded event into a new `Array[AutomationEvent]`.
     + fn to_array() Array[AutomationEvent]
+    // Unloads this automation event list and clears its handle. Safe to call more than once.
+    + fn unload() void
+}
+```
+
+```js
+// Rotation axis and angle (in radians) extracted from a `Quaternion`.
++ struct AxisAngle {
+    // Rotation angle in radians.
+    + angle: f32
+    // Unit rotation axis.
+    + axis: Vector3
 }
 ```
 
@@ -1199,6 +1382,9 @@ alias TextureCubemap for Texture
     + name: [u8 x 32]
     // Bone parent.
     + parent: i32
+
+    // Returns the bone name as a `String`.
+    + fn bone_name() String
 }
 ```
 
@@ -1209,6 +1395,31 @@ alias TextureCubemap for Texture
     + max: Vector3
     // Minimum vertex box-corner.
     + min: Vector3
+
+    // Center point of the box.
+    + fn center() Vector3
+    // True when `point` lies inside or on the boundary of this box.
+    + fn contains_point(point: Vector3) bool
+    // Exact equality: `a == b`.
+    + fn equals(other: BoundingBox) bool
+    // Returns a box expanded to include `point`.
+    + fn expand(point: Vector3) BoundingBox
+    // Half-dimensions (`(max - min) * 0.5`).
+    + fn extents() Vector3
+    // Constructs a `BoundingBox` from `center` and full `size`.
+    + static fn from_center_size(center: Vector3, size: Vector3) BoundingBox
+    // Returns the smallest box enclosing both this box and `other`.
+    + fn merge(other: BoundingBox) BoundingBox
+    // True when this box overlaps `other`.
+    + fn overlaps(other: BoundingBox) bool
+    // True when this box overlaps a sphere.
+    + fn overlaps_sphere(center: Vector3, radius: f32) bool
+    // Full dimensions (`max - min`).
+    + fn size() Vector3
+    // Transforms all 8 corners by `mat` and returns the enclosing axis-aligned box.
+    + fn transform(mat: Matrix) BoundingBox
+    // Translates the box by `offset`.
+    + fn translate(offset: Vector3) BoundingBox
 }
 ```
 
@@ -1223,6 +1434,19 @@ alias TextureCubemap for Texture
     + target: Vector2
     // Camera zoom (scaling around target), must not be set to 0, set to 1.0f for no scale.
     + zoom: f32
+
+    // Smoothly moves `target` towards `goal` with frame-rate independent damping.
+    + fn follow(goal: Vector2, smooth: f32, dt: f32) void
+    // Returns this camera's 2D transform matrix.
+    + fn matrix() Matrix
+    // Converts a screen-space position to world space using this camera.
+    + fn screen_to_world(screen_pos: Vector2) Vector2
+    // Computes the axis-aligned world-space rectangle visible in a viewport of `(width, height)`.
+    + fn visible_bounds(viewport_width: f32, viewport_height: f32) Rectangle
+    // Converts a world-space position to screen space using this camera.
+    + fn world_to_screen(world_pos: Vector2) Vector2
+    // Scales `zoom` by `zoom_factor` (clamped to `[min_zoom, max_zoom]`) while keeping the world point under `screen_pos` fixed on screen.
+    + fn zoom_at(screen_pos: Vector2, zoom_factor: f32, min_zoom: f32 (0.01), max_zoom: f32 (100.0)) void
 }
 ```
 
@@ -1240,10 +1464,42 @@ alias TextureCubemap for Texture
     // Camera up vector (rotation over its axis).
     + up: Vector3
 
+    // Normalized forward direction `(target - position)`.
+    + fn forward() Vector3
+    // Returns this camera's view matrix.
+    + fn matrix() Matrix
+    // Moves the camera and its target forward by `distance`. When `move_in_world_plane` is true, horizontal movement ignores pitch (FPS-style).
+    + fn move_forward(distance: f32, move_in_world_plane: bool (false)) void
+    // Moves the camera and its target right by `distance`.
+    + fn move_right(distance: f32, move_in_world_plane: bool (false)) void
+    // Changes the distance between `position` and `target` by `delta` (clamped positive).
+    + fn move_to_target(delta: f32) void
+    // Moves the camera and its target along `up` by `distance`.
+    + fn move_up(distance: f32) void
+    // Rotates the camera around its right axis by `angle` radians. When `lock_view` is true, pitch is clamped to avoid flipping past straight up/down.
+    + fn pitch(angle: f32, lock_view: bool (true), rotate_around_target: bool (false), rotate_up: bool (false)) void
+    // Builds this camera's projection matrix for the given `aspect` ratio and clip planes.
+    + fn projection_matrix(aspect: f32, near: f32 (0.01), far: f32 (1000.0)) Matrix
+    // Normalized right direction (`forward x up`).
+    + fn right() Vector3
+    // Rolls the camera around its forward axis by `angle` radians.
+    + fn roll(angle: f32) void
+    // Builds a picking ray from a 2D screen position for the active window.
+    + fn screen_to_world_ray(position: Vector2) Ray
+    // Builds a picking ray from a 2D screen position for a viewport of `(width, height)`.
+    + fn screen_to_world_ray_ex(position: Vector2, width: i32, height: i32) Ray
+    // Normalized up direction.
+    + fn up_unit() Vector3
     // Update camera position for selected mode.
     + fn update(mode: CameraMode) void
     // Update camera movement/rotation.
     + fn update_pro(movement: Vector3, rotation: Vector3, zoom: f32) void
+    // Converts a 3D world position to 2D screen coordinates for the active window.
+    + fn world_to_screen(position: Vector3) Vector2
+    // Converts a 3D world position to 2D screen coordinates for a viewport of `(width, height)`.
+    + fn world_to_screen_ex(position: Vector3, width: i32, height: i32) Vector2
+    // Rotates the camera around its up axis by `angle` radians.
+    + fn yaw(angle: f32, rotate_around_target: bool (false)) void
 }
 ```
 
@@ -1261,16 +1517,34 @@ alias TextureCubemap for Texture
 
     // The same color with its alpha set: 0 is transparent, 1 opaque.
     + fn alpha(alpha: f32) Color
-    // True when all four RGBA channels match `other`.
+    // Alpha-blends `src` (multiplied by `tint`) onto this destination color.
+    + fn alpha_blend(src: Color, tint: Color (WHITE)) Color
+    // Adjusts brightness by `factor` (`-1..1`).
+    + fn brightness(factor: f32) Color
+    // Adjusts contrast by `contrast` (`-1..1`).
+    + fn contrast(contrast: f32) Color
+    // True when all four RGBA channels match `other`: `a == b`.
     + fn equals(other: Color) bool
+    // Builds a color from a 32-bit `0xRRGGBBAA` hexadecimal value.
+    + static fn from_hex(hex: u32) Color
+    // Builds a color from a 24-bit `0xRRGGBB` hexadecimal value and optional `alpha` (default 255).
+    + static fn from_hex_rgb(hex: u32, alpha: u8 (255)) Color
+    // Builds a color from HSV (`hue` in `[0, 360]`, `saturation` and `value` in `[0, 1]`).
+    + static fn from_hsv(hue: f32, saturation: f32, value: f32) Color
+    // Builds a color from normalized RGBA floats in `[0, 1]`.
+    + static fn from_normalized(normalized: Vector4) Color
     // Linearly interpolates towards `to` by `amount` (`0..1`).
     + fn lerp(to: Color, amount: f32) Color
+    // Returns this color normalized to `[0, 1]` RGBA floats.
+    + fn normalize() Vector4
     // An opaque color.
     + static fn rgb(r: u8, g: u8, b: u8) Color
     // A color with alpha.
     + static fn rgba(r: u8, g: u8, b: u8, a: u8) Color
     // Multiplies this color with `tint`.
     + fn tint(tint: Color) Color
+    // Returns the packed `0xRRGGBBAA` hexadecimal representation.
+    + fn to_hex() u32
     // Converts this color to HSV (`x` hue in `[0, 360]`, `y` saturation, `z` value in `[0, 1]`).
     + fn to_hsv() Vector3
 }
@@ -1310,6 +1584,31 @@ alias TextureCubemap for Texture
     + recs: ?ptr
     // Texture atlas containing the glyphs.
     + texture: Texture
+
+    // Returns the atlas rectangle for a Unicode codepoint.
+    + fn glyph_atlas_rec(codepoint: i32) Rectangle
+    // Returns the glyph index in this font for a Unicode codepoint.
+    + fn glyph_index(codepoint: i32) i32
+    // Returns the `GlyphInfo` for a Unicode codepoint.
+    + fn glyph_info(codepoint: i32) GlyphInfo
+    // True when this font is ready to render.
+    + get is_valid: bool
+    // Measures `text` rendered with this font.
+    + fn measure(text: String, font_size: f32, spacing: f32) Vector2
+    // Measures a slice of Unicode codepoints rendered with this font.
+    + fn measure_codepoints(codepoints: local &[i32], font_size: f32, spacing: f32) Vector2
+    // Unloads this font and clears its handle. Safe to call more than once.
+    + fn unload() void
+}
+```
+
+```js
+// Atlas image and per-glyph source rectangles produced by `gen_image_font_atlas`. Free `image` with `unload_image(atlas.image)` when done.
++ struct FontAtlas {
+    // Packed glyph atlas image in CPU memory.
+    + image: Image
+    // Source rectangle in `image` for each glyph.
+    + recs: Array[Rectangle]
 }
 ```
 
@@ -1319,6 +1618,8 @@ alias TextureCubemap for Texture
     ~ count: i32
     ~ data: ?ptr
 
+    // Generates a font atlas image and glyph rectangles from these loaded glyphs. Free `atlas.image` with `unload_image(atlas.image)` (or `atlas.image.unload()`) when done.
+    + fn gen_atlas(font_size: i32, padding: i32 (4), pack_method: i32 (0)) FontAtlas
     // Returns a copy of the glyph at `index`. Panics when unloaded or out of bounds.
     + fn get(index: uint) GlyphInfo
     // True while this handle owns loaded glyph data.
@@ -1360,6 +1661,8 @@ alias TextureCubemap for Texture
     // Image base width.
     + width: i32
 
+    // Computes the bounding rectangle of pixels above `threshold` alpha.
+    + fn alpha_border(threshold: f32) Rectangle
     // Clear alpha channel to desired color.
     + fn alpha_clear(color: Color, threshold: f32) void
     // Crop image depending on alpha value.
@@ -1384,8 +1687,14 @@ alias TextureCubemap for Texture
     + fn color_replace(color: Color, replace: Color) void
     // Modify image color: tint.
     + fn color_tint(color: Color) void
+    // Extracts all pixels as an RGBA `Array[Color]`.
+    + fn colors() Array[Color]
+    // Copies up to `out.length` RGBA pixels into `out`, returning the pixel count written.
+    + fn colors_in(out: local mut &[Color]) uint
     // Convert image data to desired format.
     + fn convert_format(new_format: PixelFormat) void
+    // Returns a duplicate of this image.
+    + fn copy() Image
     // Crop an image to a defined rectangle.
     + fn crop(crop: Rectangle) void
     // Dither image data to 16bpp or lower (Floyd-Steinberg dithering).
@@ -1438,8 +1747,18 @@ alias TextureCubemap for Texture
     + fn flip_vertical() void
     // Compute all mipmap levels for a provided image.
     + fn gen_mipmaps() void
+    // Reads the pixel color at `(x, y)`.
+    + fn get_color(x: i32, y: i32) Color
+    // True when this image holds valid CPU pixel data.
+    + get is_valid: bool
     // Apply custom square convolution kernel to image.
     + fn kernel_convolution(kernel: local &[f32]) void
+    // Extracts up to `max_palette_size` distinct colors from this image.
+    + fn palette(max_palette_size: i32) Array[Color]
+    // Extracts up to `out.length` distinct colors into `out`, returning the color count written.
+    + fn palette_in(out: local mut &[Color]) uint
+    // Returns the base-level pixel buffer size in bytes.
+    + fn pixel_data_size() i32
     // Resize image (Bicubic scaling algorithm).
     + fn resize(new_width: i32, new_height: i32) void
     // Resize canvas and fill with color.
@@ -1452,8 +1771,14 @@ alias TextureCubemap for Texture
     + fn rotate_ccw() void
     // Rotate image clockwise 90deg.
     + fn rotate_cw() void
+    // Extracts a sub-image cropped to `rec`.
+    + fn sub_image(rec: Rectangle) Image
     // Convert image to POT (power-of-two).
     + fn to_pot(fill: Color) void
+    // Uploads this image to GPU memory as a `Texture`.
+    + fn to_texture() Texture
+    // Frees the image pixel data and clears its handle. Safe to call more than once.
+    + fn unload() void
 }
 ```
 
@@ -1477,6 +1802,8 @@ alias TextureCubemap for Texture
     // Material shader.
     + shader: Shader
 
+    // True when this material has a valid shader and maps array.
+    + get is_valid: bool
     // Returns a copy of one of the material's maps. Panics when `maps` is null or `map` is out of range.
     + fn map(map: MaterialMapIndex) MaterialMap
     // Sets the color of one of the material's maps. Does nothing when `maps` is null or `map` is out of range.
@@ -1485,6 +1812,8 @@ alias TextureCubemap for Texture
     + fn set_texture(map_type: MaterialMapIndex, texture: Texture) void
     // Sets the scalar value (e.g. metalness or roughness) of one of the material's maps. Does nothing when `maps` is null or `map` is out of range.
     + fn set_value(map: MaterialMapIndex, value: f32) void
+    // Unloads this material and clears its handle. Safe to call more than once.
+    + fn unload() void
 }
 ```
 
@@ -1561,15 +1890,27 @@ alias TextureCubemap for Texture
     // Matrix second row (4 components).
     + m9: f32
 
+    // Element-wise matrix addition: `a + b`.
+    + fn add(other: Matrix) Matrix
+    // True when all 16 entries are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Matrix, epsilon: f32 (0.000001)) bool
+    // Composes a TRS transform matrix from `translation`, `rotation`, and `scale`.
+    + static fn compose(translation: Vector3, rotation: Vector4, scale: Vector3) Matrix
+    // Decomposes this affine transform matrix into translation, rotation, and scale.
+    + fn decompose() Transform
     // Computes the determinant of this 4x4 matrix.
     + fn determinant() f32
+    // Exact element-wise equality: `a == b`.
+    + fn equals(other: Matrix) bool
+    // Builds a perspective frustum projection matrix.
+    + static fn frustum(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) Matrix
     // The matrix that changes nothing.
     + static fn identity() Matrix
     // Returns the inverse matrix, or the zero matrix if this matrix is singular.
     + fn invert() Matrix
     // Builds a right-handed view matrix looking from `eye` towards `target` with up direction `up`.
     + static fn look_at(eye: Vector3, target: Vector3, up: Vector3) Matrix
-    // This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`.
+    // This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`: `a * b`.
     + fn multiply(then: Matrix) Matrix
     // Builds an orthographic projection matrix.
     + static fn ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) Matrix
@@ -1579,12 +1920,24 @@ alias TextureCubemap for Texture
     + static fn rotate(axis: Vector3, angle: f32) Matrix
     // Rotates `angle` radians around the x axis.
     + static fn rotate_x(angle: f32) Matrix
+    // Builds an XYZ Euler rotation matrix (`angle` in radians, matching raymath's `MatrixRotateXYZ`).
+    + static fn rotate_xyz(angle: Vector3) Matrix
     // Rotates `angle` radians around the y axis.
     + static fn rotate_y(angle: f32) Matrix
     // Rotates `angle` radians around the z axis.
     + static fn rotate_z(angle: f32) Matrix
+    // Builds a ZYX Euler rotation matrix (`angle` in radians, matching raymath's `MatrixRotateZYX`).
+    + static fn rotate_zyx(angle: Vector3) Matrix
+    // Scales each axis (alias for `scaling`).
+    + static fn scale(x: f32, y: f32, z: f32) Matrix
     // Scales each axis.
     + static fn scaling(x: f32, y: f32, z: f32) Matrix
+    // Element-wise matrix subtraction: `a - b`.
+    + fn sub(other: Matrix) Matrix
+    // Returns the 16 entries in OpenGL column-major order (`m0, m1, m2, m3, m4, ...`).
+    + fn to_float16() [f32 x 16]
+    // Returns the sum of the diagonal entries (`m0 + m5 + m10 + m15`).
+    + fn trace() f32
     // Moves by `x`, `y`, `z`.
     + static fn translate(x: f32, y: f32, z: f32) Matrix
     // Returns the transposed matrix.
@@ -1628,8 +1981,12 @@ alias TextureCubemap for Texture
     // Vertex position (XYZ - 3 components per vertex) (shader-location = 0).
     + vertices: ?ptr
 
+    // Computes the axis-aligned bounding box of this mesh's vertices.
+    + fn bounding_box() BoundingBox
     // Compute mesh tangents.
     + fn gen_tangents() void
+    // Unloads CPU and GPU mesh data and clears its handle. Safe to call more than once.
+    + fn unload() void
     // Updates vertex colors in the mesh's GPU buffer in place, starting at vertex `offset`.
     + fn update_colors(colors: local &[Color], offset: uint (0)) void
     // Updates vertex indices in the mesh's GPU element buffer in place, starting at index `offset`.
@@ -1701,12 +2058,24 @@ alias TextureCubemap for Texture
     // Local transform matrix.
     + transform: Matrix
 
+    // Returns a copy of skeleton bone `index`. Panics when out of bounds.
+    + fn bone(index: uint) BoneInfo
+    // The number of skeleton bones.
+    + get bone_total: uint
+    // Computes the model's combined bounding box across all meshes.
+    + fn bounding_box() BoundingBox
+    // Checks whether `anim` skeleton matches this model.
+    + fn is_animation_valid(anim: ModelAnimation) bool
+    // True when this model is valid and ready to draw.
+    + get is_valid: bool
     // A copy of one of the model's materials. Panics when there is no such material.
     + fn material(index: uint) Material
     // The number of materials.
     + get material_total: uint
     // A copy of one of the model's meshes. Panics when there is no such mesh.
     + fn mesh(index: uint) Mesh
+    // Returns the material index assigned to mesh `mesh_index`. Panics when out of bounds.
+    + fn mesh_material_index(mesh_index: uint) i32
     // The number of meshes.
     + get mesh_total: uint
     // Sets the color of one of the model's material maps; the first material's albedo by default. Does nothing when the model has no such material.
@@ -1719,6 +2088,12 @@ alias TextureCubemap for Texture
     + fn set_shader(shader: Shader, material: uint (0)) void
     // Sets a texture on one of the model's materials; the first by default. Does nothing when the model has no such material.
     + fn set_texture(texture: Texture, map: MaterialMapIndex (.albedo), material: uint (0)) void
+    // Unloads this model (and its owned meshes/materials) and clears its handle. Safe to call more than once.
+    + fn unload() void
+    // Updates model animation pose (vertex buffers and bone matrices).
+    + fn update_animation(anim: ModelAnimation, frame: f32) void
+    // Updates model animation pose by blending two animations (`blend` in `0..1`).
+    + fn update_animation_ex(anim_a: ModelAnimation, frame_a: f32, anim_b: ModelAnimation, frame_b: f32, blend: f32) void
 }
 ```
 
@@ -1733,6 +2108,15 @@ alias TextureCubemap for Texture
     + keyframe_poses: ?ptr
     // Animation name.
     + name: [u8 x 32]
+
+    // Returns the animation name as a `String`.
+    + fn animation_name() String
+    // Number of bones in each pose.
+    + get bone_total: uint
+    // Number of animation keyframes.
+    + get keyframe_total: uint
+    // Returns the `Transform` pose for `(frame, bone)`. Panics when out of bounds.
+    + fn pose(frame: uint, bone: uint) Transform
 }
 ```
 
@@ -1778,6 +2162,35 @@ alias TextureCubemap for Texture
     + looping: bool
     // Audio stream.
     + stream: AudioStream
+
+    // True while this music stream is playing.
+    + fn is_playing() bool
+    // True when this music stream is valid.
+    + get is_valid: bool
+    // Pauses this music stream.
+    + fn pause() void
+    // Starts playing this music stream.
+    + fn play() void
+    // Resumes this music stream.
+    + fn resume() void
+    // Seeks to `position` in seconds.
+    + fn seek(position: f32) void
+    // Sets stereo pan (0.5 is center).
+    + fn set_pan(pan: f32) void
+    // Sets pitch (1.0 is base level).
+    + fn set_pitch(pitch: f32) void
+    // Sets volume (1.0 is base level).
+    + fn set_volume(volume: f32) void
+    // Stops playing this music stream.
+    + fn stop() void
+    // Total duration of this music track in seconds.
+    + fn time_length() f32
+    // Current playback position in seconds.
+    + fn time_played() f32
+    // Unloads this music stream and clears its handle. Safe to call more than once.
+    + fn unload() void
+    // Refills streaming buffers; call once per frame while playing.
+    + fn update() void
 }
 ```
 
@@ -1806,6 +2219,25 @@ alias TextureCubemap for Texture
     + direction: Vector3
     // Ray position (origin).
     + position: Vector3
+
+    // Exact equality: `a == b`.
+    + fn equals(other: Ray) bool
+    // Tests intersection against an axis-aligned bounding box.
+    + fn hit_box(box: BoundingBox) RayCollision
+    // Tests intersection against a mesh with a transform matrix.
+    + fn hit_mesh(mesh: Mesh, transform: Matrix) RayCollision
+    // Tests intersection against an infinite plane defined by `plane_point` and `plane_normal`.
+    + fn hit_plane(plane_point: Vector3, plane_normal: Vector3) RayCollision
+    // Tests intersection against a quad.
+    + fn hit_quad(p1: Vector3, p2: Vector3, p3: Vector3, p4: Vector3) RayCollision
+    // Tests intersection against a sphere.
+    + fn hit_sphere(center: Vector3, radius: f32) RayCollision
+    // Tests intersection against a triangle.
+    + fn hit_triangle(p1: Vector3, p2: Vector3, p3: Vector3) RayCollision
+    // Constructs a `Ray` with `position` and normalized `direction`.
+    + static fn new(position: Vector3, direction: Vector3) Ray
+    // Returns the point along this ray at `distance` (`position + direction * distance`).
+    + fn point_at(distance: f32) Vector3
 }
 ```
 
@@ -1835,18 +2267,46 @@ alias TextureCubemap for Texture
     // Rectangle top-left corner position y.
     + y: f32
 
+    // True when all components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Rectangle, epsilon: f32 (0.000001)) bool
+    // Area (`width * height`).
+    + fn area() f32
+    // Bottom edge (`y + height`).
+    + fn bottom() f32
     // Returns the center point of this rectangle.
     + fn center() Vector2
     // True when `point` lies inside this rectangle.
     + fn contains(point: Vector2) bool
+    // Exact component equality: `a == b`.
+    + fn equals(other: Rectangle) bool
+    // Grows the rectangle outward on all four sides by `amount`.
+    + fn expand(amount: f32) Rectangle
+    // Shrinks the rectangle inward on all four sides by `amount` (clamped at zero size).
+    + fn inset(amount: f32) Rectangle
     // Returns the overlapping sub-rectangle between this rectangle and `other` (zero-sized if none).
     + fn intersection(other: Rectangle) Rectangle
+    // True when width or height is non-positive.
+    + fn is_empty() bool
+    // Left edge (`x`).
+    + fn left() f32
+    // Constructs a `Rectangle` from position and size.
+    + static fn new(x: f32, y: f32, width: f32, height: f32) Rectangle
     // True when this rectangle overlaps `other`.
     + fn overlaps(other: Rectangle) bool
+    // True when this rectangle overlaps a circle.
+    + fn overlaps_circle(center: Vector2, radius: f32) bool
     // Returns the top-left corner `(x, y)` as a `Vector2`.
     + fn position() Vector2
+    // Right edge (`x + width`).
+    + fn right() f32
     // Returns `(width, height)` as a `Vector2`.
     + fn size() Vector2
+    // Top edge (`y`).
+    + fn top() f32
+    // Translates the rectangle by `offset`.
+    + fn translate(offset: Vector2) Rectangle
+    // Returns the smallest rectangle enclosing both this rectangle and `other`.
+    + fn union(other: Rectangle) Rectangle
 }
 ```
 
@@ -1859,6 +2319,17 @@ alias TextureCubemap for Texture
     + id: u32
     // Color buffer attachment texture.
     + texture: Texture
+
+    // Color attachment height in pixels.
+    + get height: i32
+    // True when this render texture framebuffer is valid on the GPU.
+    + get is_valid: bool
+    // Source rectangle with flipped height for drawing this render texture with `draw_texture_rec` / `draw_texture_pro`.
+    + fn source_rect() Rectangle
+    // Unloads this render texture from GPU memory and clears its id. Safe to call more than once.
+    + fn unload() void
+    // Color attachment width in pixels.
+    + get width: i32
 }
 ```
 
@@ -1874,11 +2345,15 @@ alias TextureCubemap for Texture
     + fn attrib_location(attrib: String) i32
     // Reads one of the shader's built-in location slots, or -1 when unset or out of range.
     + fn get_location(index: ShaderLocationIndex) i32
+    // True when this shader is loaded on the GPU.
+    + get is_valid: bool
     // The location of a uniform, or -1 when the shader has none by that name.
     + fn location(uniform: String) i32
+    // Sets a `bool` uniform (sent as GLSL `int`: 1 or 0).
+    + fn set_bool(location: i32, value: bool) void
     // Sets a `vec4` uniform to a color, each channel from 0 to 1.
     + fn set_color(location: i32, color: Color) void
-    // Sets a `vec4[]` uniform array from colors, each channel normalized from 0 to 1.
+    // Sets a `vec4[]` uniform array from colors, each channel normalized from 0 to 1. Uses a stack buffer with zero heap allocations for up to 32 colors.
     + fn set_colors(location: i32, colors: local &[Color]) void
     // Sets a `float` uniform.
     + fn set_float(location: i32, value: f32) void
@@ -1888,6 +2363,12 @@ alias TextureCubemap for Texture
     + fn set_int(location: i32, value: i32) void
     // Sets an `int[]` uniform array.
     + fn set_ints(location: i32, values: local &[i32]) void
+    // Sets an `ivec2` uniform.
+    + fn set_ivec2(location: i32, x: i32, y: i32) void
+    // Sets an `ivec3` uniform.
+    + fn set_ivec3(location: i32, x: i32, y: i32, z: i32) void
+    // Sets an `ivec4` uniform.
+    + fn set_ivec4(location: i32, x: i32, y: i32, z: i32, w: i32) void
     // Points one of the locations raylib fills in by itself, e.g. `.matrix_model`, at a uniform of this shader.
     + fn set_location(index: ShaderLocationIndex, location: i32) void
     // Sets a `mat4` uniform.
@@ -1898,6 +2379,12 @@ alias TextureCubemap for Texture
     + fn set_uint(location: i32, value: u32) void
     // Sets a `uint[]` uniform array.
     + fn set_uints(location: i32, values: local &[u32]) void
+    // Sets a `uvec2` uniform.
+    + fn set_uivec2(location: i32, x: u32, y: u32) void
+    // Sets a `uvec3` uniform.
+    + fn set_uivec3(location: i32, x: u32, y: u32, z: u32) void
+    // Sets a `uvec4` uniform.
+    + fn set_uivec4(location: i32, x: u32, y: u32, z: u32, w: u32) void
     // Sets a `vec2` uniform.
     + fn set_vec2(location: i32, value: Vector2) void
     // Sets a `vec2[]` uniform array.
@@ -1910,6 +2397,8 @@ alias TextureCubemap for Texture
     + fn set_vec4(location: i32, value: Vector4) void
     // Sets a `vec4[]` uniform array.
     + fn set_vec4s(location: i32, values: local &[Vector4]) void
+    // Unloads this shader from GPU memory and clears its handle. Safe to call more than once.
+    + fn unload() void
 }
 ```
 
@@ -1920,6 +2409,41 @@ alias TextureCubemap for Texture
     + frame_count: u32
     // Audio stream.
     + stream: AudioStream
+
+    // Duration of this sound in seconds (0 if `sample_rate == 0`).
+    + fn duration() f32
+    // True while this sound is playing.
+    + fn is_playing() bool
+    // True when this sound is ready to play.
+    + get is_valid: bool
+    // Creates a lightweight playable alias sharing this sound's sample buffer. Free the alias with `.unload_alias()`.
+    + fn load_alias() Sound
+    // Pauses this sound.
+    + fn pause() void
+    // Plays this sound.
+    + fn play() void
+    // Resumes this sound.
+    + fn resume() void
+    // Sets stereo pan (0.5 is center).
+    + fn set_pan(pan: f32) void
+    // Sets pitch (1.0 is base level).
+    + fn set_pitch(pitch: f32) void
+    // Sets volume (1.0 is base level).
+    + fn set_volume(volume: f32) void
+    // Stops this sound.
+    + fn stop() void
+    // Unloads this sound and clears its handle. Safe to call more than once.
+    + fn unload() void
+    // Unloads a sound alias created with `load_alias()`. Safe to call more than once.
+    + fn unload_alias() void
+    // Replaces this 32-bit float sound's buffer with `samples`.
+    + fn update(samples: local &[f32]) void
+    // Replaces this sound's raw PCM buffer with `data`.
+    + fn update_bytes(data: local &[u8]) void
+    // Replaces this 32-bit float sound's buffer with `samples`.
+    + fn update_f32(samples: local &[f32]) void
+    // Replaces this 16-bit sound's buffer with `samples`.
+    + fn update_i16(samples: local &[i16]) void
 }
 ```
 
@@ -1939,6 +2463,26 @@ alias TextureCubemap for Texture
 
     // Generate GPU mipmaps for a texture.
     + fn gen_mipmaps() void
+    // True when this texture is loaded on the GPU.
+    + get is_valid: bool
+    // Returns the full texture rectangle `(0, 0, width, height)`.
+    + fn rect() Rectangle
+    // Sets the texture filtering mode.
+    + fn set_filter(filter: TextureFilter) void
+    // Sets the texture wrap mode.
+    + fn set_wrap(wrap: TextureWrap) void
+    // Downloads this texture's pixels back to CPU memory as an `Image`.
+    + fn to_image() Image
+    // Unloads this texture from GPU memory and clears its id. Safe to call more than once.
+    + fn unload() void
+    // Replaces all pixels of this RGBA texture.
+    + fn update(pixels: local &[Color]) void
+    // Replaces all raw pixel bytes of this texture (any `PixelFormat`).
+    + fn update_bytes(pixels: local &[u8]) void
+    // Updates a sub-rectangle of this RGBA texture.
+    + fn update_rec(rec: Rectangle, pixels: local &[Color]) void
+    // Updates a sub-rectangle of this texture using raw pixel bytes (any `PixelFormat`).
+    + fn update_rec_bytes(rec: Rectangle, pixels: local &[u8]) void
 }
 ```
 
@@ -1951,6 +2495,15 @@ alias TextureCubemap for Texture
     + scale: Vector3
     // Translation.
     + translation: Vector3
+
+    // Exact equality: `a == b`.
+    + fn equals(other: Transform) bool
+    // Identity transform (zero translation, identity rotation, unit scale).
+    + static fn identity() Transform
+    // Interpolates translation and scale linearly and rotation spherically towards `to`.
+    + fn lerp(to: Transform, amount: f32) Transform
+    // Converts this TRS transform into a 4x4 matrix.
+    + fn to_matrix() Matrix
 }
 ```
 
@@ -1970,38 +2523,72 @@ alias TextureCubemap for Texture
     + fn angle(other: Vector2) f32
     // Clamps each component between `min` and `max`.
     + fn clamp(min: Vector2, max: Vector2) Vector2
+    // Clamps the magnitude of this vector between `min` and `max`.
+    + fn clamp_length(min: f32, max: f32) Vector2
+    // The 2D scalar cross product (`x * other.y - y * other.x`).
+    + fn cross(other: Vector2) f32
     // The distance between two points.
     + fn distance(other: Vector2) f32
     // The squared distance between two points, cheaper when only comparing distances.
     + fn distance_sqr(other: Vector2) f32
+    // Divides the components pairwise: `a / b`.
+    + fn divide(other: Vector2) Vector2
+    // Divides both components by an `f64` factor: `v / 2.0`.
+    + fn divide_f64(factor: f64) Vector2
+    // Divides both components by an integer factor: `v / 2`.
+    + fn divide_int(factor: int) Vector2
+    // Divides both components by `factor`: `v / s`.
+    + fn divide_scalar(factor: f32) Vector2
     // The dot product.
     + fn dot(other: Vector2) f32
+    // Exact component equality: `a == b`.
+    + fn equals(other: Vector2) bool
+    // Component-wise reciprocal `(1/x, 1/y)`.
+    + fn invert() Vector2
     // The length.
     + fn length() f32
     // The squared length, cheaper when only comparing lengths.
     + fn length_sqr() f32
     // The point `amount` of the way to `to`: 0 gives this vector, 1 gives `to`.
     + fn lerp(to: Vector2, amount: f32) Vector2
+    // Angle in radians of the line from this point to `end` (matching raymath's `Vector2LineAngle`).
+    + fn line_angle(end: Vector2) f32
     // Component-wise maximum of two vectors.
     + fn max(other: Vector2) Vector2
     // Component-wise minimum of two vectors.
     + fn min(other: Vector2) Vector2
     // Moves this point towards `target` by at most `max_distance`.
     + fn move_towards(target: Vector2, max_distance: f32) Vector2
-    // Multiplies the components pairwise.
+    // Multiplies the components pairwise: `a * b`.
     + fn multiply(other: Vector2) Vector2
     // The vector pointing the other way.
     + fn negate() Vector2
+    // Constructs a `Vector2` from `x` and `y`.
+    + static fn new(x: f32, y: f32) Vector2
     // The vector with length 1 in the same direction; a zero vector stays zero.
     + fn normalize() Vector2
+    // Unit ones vector `(1, 1)`.
+    + static fn one() Vector2
+    // Perpendicular vector rotated 90 degrees counter-clockwise `(-y, x)`.
+    + fn perp() Vector2
     // Reflects this vector across a unit `normal`.
     + fn reflect(normal: Vector2) Vector2
+    // Computes the refracted direction for incident unit vector, unit `normal`, and refractive index ratio `r`.
+    + fn refract(normal: Vector2, r: f32) Vector2
     // The vector rotated by `angle` radians.
     + fn rotate(angle: f32) Vector2
-    // Multiplies both components by `factor`.
+    // Multiplies both components by `factor`: `v * s`.
     + fn scale(factor: f32) Vector2
+    // Multiplies both components by an `f64` factor: `v * 2.0`.
+    + fn scale_f64(factor: f64) Vector2
+    // Multiplies both components by an integer factor: `v * 2`.
+    + fn scale_int(factor: int) Vector2
     // Subtracts the components: `a - b`.
     + fn sub(other: Vector2) Vector2
+    // Transforms this 2D point by a 4x4 matrix (with `z = 0, w = 1`).
+    + fn transform(mat: Matrix) Vector2
+    // Zero vector `(0, 0)`.
+    + static fn zero() Vector2
 }
 ```
 
@@ -2021,16 +2608,34 @@ alias TextureCubemap for Texture
     + fn almost_equals(other: Vector3, epsilon: f32 (0.000001)) bool
     // Unsigned angle in radians between this vector and `other` (in `[0, PI]`).
     + fn angle(other: Vector3) f32
+    // Computes barycentric coordinates `(u, v, w)` for this point relative to triangle `(a, b, c)`.
+    + fn barycenter(a: Vector3, b: Vector3, c: Vector3) Vector3
     // Clamps each component between `min` and `max`.
     + fn clamp(min: Vector3, max: Vector3) Vector3
+    // Clamps the magnitude of this vector between `min` and `max`.
+    + fn clamp_length(min: f32, max: f32) Vector3
     // The cross product: perpendicular to both vectors.
     + fn cross(other: Vector3) Vector3
+    // Cubic Hermite interpolation between this point and `v2` with tangents `tangent1` and `tangent2`.
+    + fn cubic_hermite(tangent1: Vector3, v2: Vector3, tangent2: Vector3, amount: f32) Vector3
     // The distance between two points.
     + fn distance(other: Vector3) f32
     // The squared distance between two points, cheaper when only comparing distances.
     + fn distance_sqr(other: Vector3) f32
+    // Divides the components pairwise: `a / b`.
+    + fn divide(other: Vector3) Vector3
+    // Divides every component by an `f64` factor: `v / 2.0`.
+    + fn divide_f64(factor: f64) Vector3
+    // Divides every component by an integer factor: `v / 2`.
+    + fn divide_int(factor: int) Vector3
+    // Divides every component by `factor`: `v / s`.
+    + fn divide_scalar(factor: f32) Vector3
     // The dot product.
     + fn dot(other: Vector3) f32
+    // Exact component equality: `a == b`.
+    + fn equals(other: Vector3) bool
+    // Component-wise reciprocal `(1/x, 1/y, 1/z)`.
+    + fn invert() Vector3
     // The length.
     + fn length() f32
     // The squared length, cheaper when only comparing lengths.
@@ -2043,24 +2648,44 @@ alias TextureCubemap for Texture
     + fn min(other: Vector3) Vector3
     // Moves this point towards `target` by at most `max_distance`.
     + fn move_towards(target: Vector3, max_distance: f32) Vector3
-    // Multiplies the components pairwise.
+    // Multiplies the components pairwise: `a * b`.
     + fn multiply(other: Vector3) Vector3
     // The vector pointing the other way.
     + fn negate() Vector3
+    // Constructs a `Vector3` from `x`, `y`, and `z`.
+    + static fn new(x: f32, y: f32, z: f32) Vector3
     // The vector with length 1 in the same direction; a zero vector stays zero.
     + fn normalize() Vector3
+    // Unit ones vector `(1, 1, 1)`.
+    + static fn one() Vector3
+    // Returns a vector perpendicular to this one.
+    + fn perpendicular() Vector3
+    // Projection of this vector onto `onto`. Returns zero if `onto` is zero.
+    + fn project(onto: Vector3) Vector3
     // Reflects this vector across a unit `normal`.
     + fn reflect(normal: Vector3) Vector3
+    // Computes the refracted direction for incident unit vector, unit `normal`, and refractive index ratio `r`.
+    + fn refract(normal: Vector3, r: f32) Vector3
+    // Rejection of this vector from `from` (component perpendicular to `from`).
+    + fn reject(from: Vector3) Vector3
     // The vector rotated `angle` radians around `axis` (Rodrigues' formula). Returns this vector unchanged if `axis` is zero.
     + fn rotate_by_axis_angle(axis: Vector3, angle: f32) Vector3
     // The vector rotated by unit quaternion `q`.
     + fn rotate_by_quaternion(q: Vector4) Vector3
-    // Multiplies every component by `factor`.
+    // Multiplies every component by `factor`: `v * s`.
     + fn scale(factor: f32) Vector3
+    // Multiplies every component by an `f64` factor: `v * 2.0`.
+    + fn scale_f64(factor: f64) Vector3
+    // Multiplies every component by an integer factor: `v * 2`.
+    + fn scale_int(factor: int) Vector3
     // Subtracts the components: `a - b`.
     + fn sub(other: Vector3) Vector3
     // The point moved by a transform matrix.
     + fn transform(mat: Matrix) Vector3
+    // Projects this point from normalized device coordinates back into object/world space.
+    + fn unproject(projection: Matrix, view: Matrix) Vector3
+    // Zero vector `(0, 0, 0)`.
+    + static fn zero() Vector3
 }
 ```
 
@@ -2080,14 +2705,36 @@ alias TextureCubemap for Texture
     + fn add(other: Vector4) Vector4
     // True when all components are within `epsilon` (scaled for magnitude).
     + fn almost_equals(other: Vector4, epsilon: f32 (0.000001)) bool
+    // Clamps each component between `min` and `max`.
+    + fn clamp(min: Vector4, max: Vector4) Vector4
+    // Conjugate quaternion `(-x, -y, -z, w)`. Equals the inverse for unit quaternions.
+    + fn conjugate() Vector4
+    // Cubic Hermite spline interpolation between two quaternions (matching glTF 2.0 and raymath).
+    + fn cubic_hermite_spline(out_tangent1: Vector4, q2: Vector4, in_tangent2: Vector4, t: f32) Vector4
+    // Distance between two `Vector4` values.
+    + fn distance(other: Vector4) f32
+    // Squared distance between two `Vector4` values.
+    + fn distance_sqr(other: Vector4) f32
+    // Divides the components pairwise: `a / b`.
+    + fn divide(other: Vector4) Vector4
+    // Divides every component by an `f64` factor: `v / 2.0`.
+    + fn divide_f64(factor: f64) Vector4
+    // Divides every component by an integer factor: `v / 2`.
+    + fn divide_int(factor: int) Vector4
+    // Divides every component by `factor`: `v / s`.
+    + fn divide_scalar(factor: f32) Vector4
     // The dot product.
     + fn dot(other: Vector4) f32
+    // Exact component equality: `a == b`.
+    + fn equals(other: Vector4) bool
     // Builds a unit rotation quaternion for `angle` radians around `axis`. Returns the identity quaternion if `axis` is zero.
     + static fn from_axis_angle(axis: Vector3, angle: f32) Vector4
     // Builds a quaternion from Euler angles in radians (ZYX rotation order, matching raymath).
     + static fn from_euler(pitch: f32, yaw: f32, roll: f32) Vector4
     // Extracts a rotation quaternion from a rotation matrix.
     + static fn from_matrix(mat: Matrix) Vector4
+    // Builds the shortest-arc unit quaternion rotating direction `from` onto `to`. Returns identity if either vector is zero.
+    + static fn from_vector3_to_vector3(from: Vector3, to: Vector3) Vector4
     // The identity rotation quaternion `(0, 0, 0, 1)`.
     + static fn identity() Vector4
     // The inverse quaternion; returns a zero quaternion unchanged.
@@ -2098,24 +2745,46 @@ alias TextureCubemap for Texture
     + fn length_sqr() f32
     // Linearly interpolates towards `to` by `amount`.
     + fn lerp(to: Vector4, amount: f32) Vector4
+    // Component-wise maximum of two vectors.
+    + fn max(other: Vector4) Vector4
+    // Component-wise minimum of two vectors.
+    + fn min(other: Vector4) Vector4
+    // Moves this vector towards `target` by at most `max_distance`.
+    + fn move_towards(target: Vector4, max_distance: f32) Vector4
     // Hamilton product of two quaternions (`this * other`).
     + fn multiply(other: Vector4) Vector4
+    // Negates all four components.
+    + fn negate() Vector4
+    // Constructs a `Vector4` from `x`, `y`, `z`, and `w`.
+    + static fn new(x: f32, y: f32, z: f32, w: f32) Vector4
     // Normalized linear interpolation between two quaternions.
     + fn nlerp(to: Vector4, amount: f32) Vector4
     // Normalizes the vector or quaternion; a zero vector stays zero.
     + fn normalize() Vector4
+    // Unit ones vector `(1, 1, 1, 1)`.
+    + static fn one() Vector4
     // Rotates `v` by this unit quaternion.
     + fn rotate_vector3(v: Vector3) Vector3
-    // Multiplies every component by `factor`.
+    // Multiplies every component by `factor`: `v * s`.
     + fn scale(factor: f32) Vector4
+    // Multiplies every component by an `f64` factor: `v * 2.0`.
+    + fn scale_f64(factor: f64) Vector4
+    // Multiplies every component by an integer factor: `v * 2`.
+    + fn scale_int(factor: int) Vector4
     // Spherical linear interpolation between two quaternions (takes the shortest arc).
     + fn slerp(to: Vector4, amount: f32) Vector4
     // Subtracts the components: `a - b`.
     + fn sub(other: Vector4) Vector4
+    // Extracts the rotation axis and angle (in radians) of this quaternion.
+    + fn to_axis_angle() AxisAngle
     // Extracts Euler angles `(roll, pitch, yaw)` in radians (matching raymath's `QuaternionToEuler`).
     + fn to_euler() Vector3
     // Converts this quaternion to a 4x4 rotation matrix.
     + fn to_matrix() Matrix
+    // Transforms this 4D vector / quaternion by a 4x4 matrix.
+    + fn transform(mat: Matrix) Vector4
+    // Zero vector `(0, 0, 0, 0)`.
+    + static fn zero() Vector4
 }
 ```
 
@@ -2181,7 +2850,19 @@ alias TextureCubemap for Texture
 
     // Convert wave data to desired format.
     + fn convert_format(sample_rate: i32, sample_size: i32, channels: i32) void
+    // Returns a duplicate of this wave.
+    + fn copy() Wave
     // Crop a wave to defined frames range.
     + fn crop(init_frame: i32, final_frame: i32) void
+    // Duration of this wave in seconds (0 if `sample_rate == 0`).
+    + fn duration() f32
+    // True when this wave holds valid audio samples.
+    + get is_valid: bool
+    // Extracts all samples as normalized 32-bit floats.
+    + fn samples() Array[f32]
+    // Copies up to `out.length` normalized 32-bit float samples into `out`.
+    + fn samples_in(out: local mut &[f32]) uint
+    // Unloads this wave's sample buffer and clears its handle. Safe to call more than once.
+    + fn unload() void
 }
 ```

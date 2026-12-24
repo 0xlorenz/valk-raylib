@@ -1,0 +1,268 @@
+use raylib
+use valk.fs
+
+test "Pixel color helpers: get_pixel_color and set_pixel_color" {
+    let rgba = Array[u8]{ 0, 0, 0, 0 }
+    raylib.set_pixel_color(rgba, raylib.Color.rgba(10, 20, 30, 40), .uncompressed_r8g8b8a8)
+    assert(raylib.get_pixel_color(rgba, .uncompressed_r8g8b8a8) == raylib.Color.rgba(10, 20, 30, 40))
+
+    let rgb = Array[u8]{ 0, 0, 0 }
+    raylib.set_pixel_color(rgb, raylib.Color.rgb(100, 150, 200), .uncompressed_r8g8b8)
+    assert(raylib.get_pixel_color(rgb, .uncompressed_r8g8b8) == raylib.Color.rgb(100, 150, 200))
+
+    let gray = Array[u8]{ 0 }
+    raylib.set_pixel_color(gray, raylib.Color.rgb(128, 128, 128), .uncompressed_grayscale)
+    let gc = raylib.get_pixel_color(gray, .uncompressed_grayscale)
+    assert(gc.r == 128 && gc.g == 128 && gc.b == 128 && gc.a == 255)
+}
+
+test "Random sequence: load_random_sequence and load_random_sequence_in" {
+    raylib.set_random_seed(42)
+    let seq = raylib.load_random_sequence(10, 1, 10)
+    assert(seq.length == 10)
+    let seen = Array[bool]{ false x 11 }
+    each seq as v {
+        assert(v >= 1 && v <= 10)
+        assert(!seen[v.to(uint)])
+        seen[v.to(uint)] = true
+    }
+
+    let buf = Array[i32]{ 0 x 5 }
+    let written = raylib.load_random_sequence_in(100, 104, buf)
+    assert(written == 5)
+    each buf as v {
+        assert(v >= 100 && v <= 104)
+    }
+
+    // Invalid ranges return empty / 0 safely
+    assert(raylib.load_random_sequence(0, 1, 10).length == 0)
+    assert(raylib.load_random_sequence(5, 10, 1).length == 0)
+    assert(raylib.load_random_sequence(20, 1, 10).length == 0)
+    assert(raylib.load_random_sequence_in(1, 3, buf) == 0)
+}
+
+test "Compression, Base64, hashing, and file data helpers" {
+    let payload = ByteBuffer.new(128)
+    each 0 .. 16 as _ {
+        payload.write("valk-raylib-test-data-")
+    }
+    let src = payload.view()
+
+    // Compress / decompress round-trip
+    let compressed = raylib.compress_data(src)
+    assert(compressed.length > 0 && compressed.length < src.length)
+    let decompressed = raylib.decompress_data(compressed)
+    assert(decompressed.length == src.length)
+    assert(decompressed[0] == 'v' && decompressed[decompressed.length - 1] == '-')
+
+    let comp_bb = ByteBuffer.new(64)
+    let c_len = raylib.compress_data_into(src, comp_bb)
+    assert(c_len == compressed.length && comp_bb.length == compressed.length)
+    let decomp_bb = ByteBuffer.new(64)
+    let d_len = raylib.decompress_data_into(comp_bb.view(), decomp_bb)
+    assert(d_len == src.length && decomp_bb.length == src.length)
+
+    // Empty inputs
+    assert(raylib.compress_data(Array[u8]{}).length == 0)
+    assert(raylib.decompress_data(Array[u8]{}).length == 0)
+    assert(raylib.compress_data_into(Array[u8]{}, comp_bb) == 0)
+    assert(raylib.decompress_data_into(Array[u8]{}, decomp_bb) == 0)
+
+    // Base64 round-trip
+    let b64 = raylib.encode_data_base64("hello raylib")
+    assert(b64 == "aGVsbG8gcmF5bGli")
+    let decoded = raylib.decode_data_base64(b64)
+    assert(decoded.length == 12 && decoded[0] == 'h' && decoded[11] == 'b')
+    assert(raylib.encode_data_base64(Array[u8]{}) == "")
+    assert(raylib.decode_data_base64("").length == 0)
+
+    // Hashing (CRC32, MD5, SHA1, SHA256)
+    let crc1 = raylib.compute_crc32("hello")
+    let crc2 = raylib.compute_crc32("hello")
+    assert(crc1 == crc2 && crc1 != 0)
+    let md5 = raylib.compute_md5("hello")
+    assert(md5[0] != 0 || md5[1] != 0)
+    let sha1 = raylib.compute_sha1("hello")
+    assert(sha1[0] != 0 || sha1[1] != 0)
+    let sha256 = raylib.compute_sha256("hello")
+    assert(sha256[0] != 0 || sha256[1] != 0)
+
+    // File data + export_data_as_code round-trip
+    let tmp_bin = "/tmp/valk_raylib_test_data.bin"
+    let tmp_hdr = "/tmp/valk_raylib_test_data.h"
+    assert(raylib.save_file_data(tmp_bin, "hello file"))
+    let loaded_bytes = raylib.load_file_data(tmp_bin)
+    assert(loaded_bytes.length == 10 && loaded_bytes[0] == 'h')
+    let file_bb = ByteBuffer.new(16)
+    assert(raylib.load_file_data_into(tmp_bin, file_bb) == 10 && file_bb.to_string() == "hello file")
+    assert(raylib.load_file_text(tmp_bin) == "hello file")
+    assert(raylib.export_data_as_code(loaded_bytes, tmp_hdr))
+    assert(raylib.file_exists(tmp_hdr))
+    fs.delete_file(tmp_bin) ! {}
+    fs.delete_file(tmp_hdr) ! {}
+}
+
+test "Resource lifecycle methods: Image, Mesh, Wave, AutomationEventList, FontAtlas, BoneInfo" {
+    // Image methods + idempotent unload
+    let img = raylib.gen_image_color(4, 4, raylib.RED)
+    assert(img.is_valid)
+    assert(img.pixel_data_size() == 64)
+    img.draw_pixel(1, 1, raylib.BLUE)
+    assert(img.get_color(1, 1) == raylib.BLUE)
+    let sub = img.sub_image(.{ x: 1, y: 1, width: 2, height: 2 })
+    assert(sub.is_valid && sub.width == 2 && sub.get_color(0, 0) == raylib.BLUE)
+    sub.unload()
+    assert(!sub.is_valid)
+    sub.unload() // safe double-unload
+
+    let dup = img.copy()
+    assert(dup.is_valid && dup.colors().length == 16)
+    let cbuf = Array[raylib.Color]{ raylib.BLACK x 4 }
+    assert(dup.colors_in(cbuf) == 4)
+    assert(dup.palette(8).length == 2)
+    let pbuf = Array[raylib.Color]{ raylib.BLACK x 4 }
+    assert(dup.palette_in(pbuf) == 2)
+    let border = dup.alpha_border(0.5)
+    assert(border.width == 4 && border.height == 4)
+    dup.unload()
+    img.unload()
+    assert(!img.is_valid)
+
+    // Mesh bounding_box + idempotent unload
+    let mb = raylib.MeshBuilder{}
+    mb.vertex(.{ x: -1, y: 0, z: 0 }, .{}, .{ y: 1 }, raylib.WHITE)
+    mb.vertex(.{ x: 2, y: 0, z: 0 }, .{}, .{ y: 1 }, raylib.WHITE)
+    mb.vertex(.{ x: 0, y: 3, z: 0 }, .{}, .{ y: 1 }, raylib.WHITE)
+    let mesh = mb.build(false)
+    let mbox = mesh.bounding_box()
+    assert(mbox.min.x == -1 && mbox.max.x == 2 && mbox.max.y == 3)
+    let ray = raylib.Ray.new(.{ x: 0.2, y: 0.5, z: -2 }, .{ z: 1 })
+    assert(ray.hit_mesh(mesh, raylib.Matrix.identity()).hit)
+    mesh.unload()
+    mesh.unload()
+
+    // AutomationEventList idempotent unload
+    let list = raylib.load_automation_event_list("")
+    assert(list.capacity > 0)
+    list.unload()
+    list.unload()
+    assert(list.length == 0)
+
+    // Empty FontGlyphs.gen_atlas
+    let empty_glyphs = raylib.FontGlyphs{}
+    let empty_atlas = empty_glyphs.gen_atlas(16)
+    assert(!empty_atlas.image.is_valid && empty_atlas.recs.length == 0)
+
+    // BoneInfo & ModelAnimation name helpers
+    let bone = raylib.BoneInfo{ parent: -1 }
+    bone.name[0] = 'h'
+    bone.name[1] = 'i'
+    bone.name[2] = 'p'
+    assert(bone.bone_name() == "hip")
+
+    let anim = raylib.ModelAnimation{ bone_count: 2, keyframe_count: 5 }
+    anim.name[0] = 'r'
+    anim.name[1] = 'u'
+    anim.name[2] = 'n'
+    assert(anim.animation_name() == "run" && anim.bone_total == 2 && anim.keyframe_total == 5)
+}
+
+fn compile_check_all_resource_methods() {
+    let _ = raylib.get_window_handle()
+
+    let s = raylib.Sound{}
+    let _ = s.is_valid
+    let _ = s.duration()
+    s.play()
+    s.stop()
+    s.pause()
+    s.resume()
+    let _ = s.is_playing()
+    s.set_volume(1)
+    s.set_pitch(1)
+    s.set_pan(0.5)
+    let alias = s.load_alias()
+    alias.unload_alias()
+    s.update(Array[f32]{})
+    s.update_f32(Array[f32]{})
+    s.update_i16(Array[i16]{})
+    s.update_bytes(Array[u8]{})
+    s.unload()
+
+    let m = raylib.Music{}
+    let _ = m.is_valid
+    m.play()
+    m.stop()
+    m.pause()
+    m.resume()
+    m.update()
+    let _ = m.is_playing()
+    m.seek(0)
+    m.set_volume(1)
+    m.set_pitch(1)
+    m.set_pan(0.5)
+    let _ = m.time_length()
+    let _ = m.time_played()
+    m.unload()
+
+    let a = raylib.AudioStream{}
+    let _ = a.is_valid
+    a.play()
+    a.stop()
+    a.pause()
+    a.resume()
+    let _ = a.is_playing()
+    let _ = a.is_processed()
+    a.set_volume(1)
+    a.set_pitch(1)
+    a.set_pan(0.5)
+    a.update_f32(Array[f32]{})
+    a.update_i16(Array[i16]{})
+    a.update_bytes(Array[u8]{})
+    a.unload()
+
+    let w = raylib.Wave{}
+    let _ = w.is_valid
+    let _ = w.duration()
+    let _ = w.copy()
+    let _ = w.samples()
+    let sbuf = Array[f32]{ 0 x 2 }
+    let _ = w.samples_in(sbuf)
+    w.unload()
+
+    let model = raylib.Model{}
+    let _ = model.is_valid
+    let _ = model.bone_total
+    let _ = model.bounding_box()
+    model.update_animation(raylib.ModelAnimation{}, 0.5)
+    model.update_animation_ex(raylib.ModelAnimation{}, 0, raylib.ModelAnimation{}, 0, 0.5)
+    let _ = model.is_animation_valid(raylib.ModelAnimation{})
+    model.unload()
+
+    let mat = raylib.Material{}
+    let _ = mat.is_valid
+    mat.unload()
+
+    let sh = raylib.Shader{}
+    sh.set_bool(-1, true)
+    sh.set_ivec2(-1, 1, 2)
+    sh.set_ivec3(-1, 1, 2, 3)
+    sh.set_ivec4(-1, 1, 2, 3, 4)
+    sh.set_uivec2(-1, 1, 2)
+    sh.set_uivec3(-1, 1, 2, 3)
+    sh.set_uivec4(-1, 1, 2, 3, 4)
+    sh.unload()
+
+    raylib.drawing(fn() {})
+    raylib.mode_2d(raylib.Camera2D{ zoom: 1 }, fn() {})
+    raylib.mode_3d(raylib.Camera3D{}, fn() {})
+    raylib.texture_mode(raylib.RenderTexture{}, fn() {})
+    raylib.shader_mode(raylib.Shader{}, fn() {})
+    raylib.blend_mode(.alpha, fn() {})
+    raylib.scissor_mode(0, 0, 10, 10, fn() {})
+    raylib.vr_stereo_mode(raylib.VrStereoConfig{}, fn() {})
+}
+
+test "Resource methods and scoped helpers: compile check" {
+    if false : compile_check_all_resource_methods()
+}

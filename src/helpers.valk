@@ -35,6 +35,40 @@ extend Shader {
         let copy = value
         @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.uint.to(i32))
     }
+    /// Sets a `bool` uniform (sent as GLSL `int`: 1 or 0).
+    + fn set_bool(location: i32, value: bool) {
+        this.set_int(location, value ? 1 : 0)
+    }
+    /// Sets an `ivec2` uniform.
+    + fn set_ivec2(location: i32, x: i32, y: i32) {
+        let copy = [i32 x 2]{ x, y }
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.ivec2.to(i32))
+    }
+    /// Sets an `ivec3` uniform.
+    + fn set_ivec3(location: i32, x: i32, y: i32, z: i32) {
+        let copy = [i32 x 3]{ x, y, z }
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.ivec3.to(i32))
+    }
+    /// Sets an `ivec4` uniform.
+    + fn set_ivec4(location: i32, x: i32, y: i32, z: i32, w: i32) {
+        let copy = [i32 x 4]{ x, y, z, w }
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.ivec4.to(i32))
+    }
+    /// Sets a `uvec2` uniform.
+    + fn set_uivec2(location: i32, x: u32, y: u32) {
+        let copy = [u32 x 2]{ x, y }
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.uivec2.to(i32))
+    }
+    /// Sets a `uvec3` uniform.
+    + fn set_uivec3(location: i32, x: u32, y: u32, z: u32) {
+        let copy = [u32 x 3]{ x, y, z }
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.uivec3.to(i32))
+    }
+    /// Sets a `uvec4` uniform.
+    + fn set_uivec4(location: i32, x: u32, y: u32, z: u32, w: u32) {
+        let copy = [u32 x 4]{ x, y, z, w }
+        @unsafe : SetShaderValue(this[0], location, @ref(copy), ShaderUniformDataType.uivec4.to(i32))
+    }
     /// Sets a `vec2` uniform.
     + fn set_vec2(location: i32, value: Vector2) {
         let copy = value
@@ -99,9 +133,20 @@ extend Shader {
         @unsafe : SetShaderValueV(this[0], location, values.data, ShaderUniformDataType.vec4.to(i32), values.length.to(i32))
     }
     /// Sets a `vec4[]` uniform array from colors, each channel normalized from 0 to 1.
+    /// Uses a stack buffer with zero heap allocations for up to 32 colors.
     + fn set_colors(location: i32, colors: local &[Color]) {
         if colors.length == 0 : return
         if colors.length > i32.$max.to(uint) : panic("Shader.set_colors: slice length exceeds i32 max")
+        if colors.length <= 32 {
+            let stack = [Vector4 x 32]{ Vector4{} ... }
+            let i: uint = 0
+            while i < colors.length {
+                stack[i] = color_normalize(colors[i])
+                i++
+            }
+            @unsafe : SetShaderValueV(this[0], location, @ref(stack), ShaderUniformDataType.vec4.to(i32), colors.length.to(i32))
+            return
+        }
         let vecs = Array[Vector4].new(colors.length)
         each colors as color {
             vecs.append(color_normalize(color))
@@ -420,4 +465,294 @@ fn validate_texture_rec(texture: Texture, rec: Rectangle, name: String) RecSize 
     let point = Vector2{}
     let hit = CheckCollisionLines(start1, end1, start2, end2, @ref(point))
     return hit ? point : null
+}
+
+/// Returns the native window handle (platform-specific opaque pointer, or null before `init_window`).
++ fn get_window_handle() ?ptr {
+    return GetWindowHandle()
+}
+
+fn validate_uncompressed_pixel_slice(len: uint, format: PixelFormat, name: String) {
+    let fmt = format.to(i32)
+    if fmt < PixelFormat.uncompressed_grayscale.to(i32) || fmt > PixelFormat.uncompressed_r16g16b16a16.to(i32) {
+        panic(name + ": compressed pixel formats are not supported")
+    }
+    let needed = GetPixelDataSize(1, 1, fmt)
+    if needed <= 0 || len < needed.to(uint) {
+        panic(name + ": byte slice is smaller than one pixel in the requested format")
+    }
+}
+
+/// Reads a single pixel color from raw pixel bytes in an uncompressed `PixelFormat`.
+/// Panics if `format` is compressed or `data` is smaller than one pixel.
++ fn get_pixel_color(data: local &[u8], format: PixelFormat) Color {
+    validate_uncompressed_pixel_slice(data.length, format, "get_pixel_color")
+    @unsafe : return GetPixelColor(data.data, format.to(i32))
+}
+
+/// Writes a single pixel color into raw pixel bytes in an uncompressed `PixelFormat`.
+/// Panics if `format` is compressed or `data` is smaller than one pixel.
++ fn set_pixel_color(data: local mut &[u8], color: Color, format: PixelFormat) {
+    validate_uncompressed_pixel_slice(data.length, format, "set_pixel_color")
+    @unsafe : SetPixelColor(data.data, color, format.to(i32))
+}
+
+/// Generates `count` unique random integers in `[min, max]` (no values repeated).
+/// Returns an empty array if `count == 0`, `min > max`, or `count` exceeds the range size.
++ fn load_random_sequence(count: uint, min: i32, max: i32) Array[i32] {
+    if count == 0 || min > max : return Array[i32]{}
+    if count > u32.$max.to(uint) : panic("load_random_sequence: count exceeds u32 max")
+    let span = max.to(i64) - min.to(i64) + 1
+    if count.to(i64) > span : return Array[i32]{}
+    let raw = LoadRandomSequence(count.to(u32), min, max)
+    if !isset(raw) : return Array[i32]{}
+    let bytes = count.checked_multiply(size_of(i32)) ! {
+        @unsafe : UnloadRandomSequence(raw)
+        panic("load_random_sequence: byte size overflows")
+    }
+    let out = Array[i32]{ 0 x count }
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), bytes)
+        UnloadRandomSequence(raw)
+    }
+    return out
+}
+
+/// Fills `out` with unique random integers in `[min, max]`, returning how many values were written.
+/// Returns 0 if `out` is empty, `min > max`, or `out.length` exceeds the range size.
++ fn load_random_sequence_in(min: i32, max: i32, out: local mut &[i32]) uint {
+    if out.length == 0 || min > max : return 0
+    if out.length > u32.$max.to(uint) : panic("load_random_sequence_in: slice length exceeds u32 max")
+    let span = max.to(i64) - min.to(i64) + 1
+    if out.length.to(i64) > span : return 0
+    let raw = LoadRandomSequence(out.length.to(u32), min, max)
+    if !isset(raw) : return 0
+    let bytes = out.length.checked_multiply(size_of(i32)) ! {
+        @unsafe : UnloadRandomSequence(raw)
+        panic("load_random_sequence_in: byte size overflows")
+    }
+    @unsafe {
+        mem.copy_bytes(raw, out.data, bytes)
+        UnloadRandomSequence(raw)
+    }
+    return out.length
+}
+
+/// Exports raw bytes as a C header (`.h`) file, returning true on success.
++ fn export_data_as_code(data: local &[u8], file_name: String) bool {
+    if data.length > i32.$max.to(uint) : panic("export_data_as_code: data length exceeds i32 max")
+    @unsafe : return ExportDataAsCode(data.length > 0 ? data.data : null, data.length.to(i32), file_name.data_cstring)
+}
+
+/// Loads a file into a byte array using raylib's file loader. Returns an empty array on failure.
++ fn load_file_data(file_name: String) Array[u8] {
+    let size: i32 = 0
+    let raw = { @unsafe : <- LoadFileData(file_name.data_cstring, @ref(size)) }
+    if !isset(raw) : return Array[u8]{}
+    if size <= 0 {
+        @unsafe : UnloadFileData(raw)
+        return Array[u8]{}
+    }
+    let len = size.to(uint)
+    let out = Array[u8]{ 0 x len }
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), len)
+        UnloadFileData(raw)
+    }
+    return out
+}
+
+/// Loads a file into a reusable `ByteBuffer` (appending bytes), returning how many bytes were read.
++ fn load_file_data_into(file_name: String, out: ByteBuffer) uint {
+    let size: i32 = 0
+    let raw = { @unsafe : <- LoadFileData(file_name.data_cstring, @ref(size)) }
+    if !isset(raw) : return 0
+    if size <= 0 {
+        @unsafe : UnloadFileData(raw)
+        return 0
+    }
+    let len = size.to(uint)
+    let start = out.length
+    let new_len = start.checked_add(len) ! {
+        @unsafe : UnloadFileData(raw)
+        panic("load_file_data_into: ByteBuffer length overflows")
+    }
+    out.resize(new_len)
+    @unsafe {
+        mem.copy_bytes(raw, out.data.@offset(start), len)
+        UnloadFileData(raw)
+    }
+    return len
+}
+
+/// Writes `data` to `file_name` using raylib's file saver, returning true on success.
++ fn save_file_data(file_name: String, data: local &[u8]) bool {
+    if data.length > i32.$max.to(uint) : panic("save_file_data: data length exceeds i32 max")
+    @unsafe : return SaveFileData(file_name.data_cstring, data.length > 0 ? data.data : null, data.length.to(i32))
+}
+
+/// Loads a text file into a `String` using raylib's file loader. Returns `""` on failure.
++ fn load_file_text(file_name: String) String {
+    let raw = { @unsafe : <- LoadFileText(file_name.data_cstring) }
+    if !isset(raw) : return ""
+    let text = raw.to_string()
+    UnloadFileText(raw)
+    return text
+}
+
+/// Compresses `data` with raylib's DEFLATE compressor. Returns an empty array on failure.
++ fn compress_data(data: local &[u8]) Array[u8] {
+    if data.length == 0 : return Array[u8]{}
+    if data.length > i32.$max.to(uint) : panic("compress_data: data length exceeds i32 max")
+    let out_size: i32 = 0
+    let raw = { @unsafe : <- CompressData(data.data, data.length.to(i32), @ref(out_size)) }
+    if !isset(raw) : return Array[u8]{}
+    if out_size <= 0 {
+        @unsafe : MemFree(raw)
+        return Array[u8]{}
+    }
+    let len = out_size.to(uint)
+    let out = Array[u8]{ 0 x len }
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), len)
+        MemFree(raw)
+    }
+    return out
+}
+
+/// Compresses `data` into a reusable `ByteBuffer` (appending bytes), returning bytes written.
++ fn compress_data_into(data: local &[u8], out: ByteBuffer) uint {
+    if data.length == 0 : return 0
+    if data.length > i32.$max.to(uint) : panic("compress_data_into: data length exceeds i32 max")
+    let out_size: i32 = 0
+    let raw = { @unsafe : <- CompressData(data.data, data.length.to(i32), @ref(out_size)) }
+    if !isset(raw) : return 0
+    if out_size <= 0 {
+        @unsafe : MemFree(raw)
+        return 0
+    }
+    let len = out_size.to(uint)
+    let start = out.length
+    let new_len = start.checked_add(len) ! {
+        @unsafe : MemFree(raw)
+        panic("compress_data_into: ByteBuffer length overflows")
+    }
+    out.resize(new_len)
+    @unsafe {
+        mem.copy_bytes(raw, out.data.@offset(start), len)
+        MemFree(raw)
+    }
+    return len
+}
+
+/// Decompresses DEFLATE-compressed `data`. Returns an empty array on failure.
++ fn decompress_data(data: local &[u8]) Array[u8] {
+    if data.length == 0 : return Array[u8]{}
+    if data.length > i32.$max.to(uint) : panic("decompress_data: data length exceeds i32 max")
+    let out_size: i32 = 0
+    let raw = { @unsafe : <- DecompressData(data.data, data.length.to(i32), @ref(out_size)) }
+    if !isset(raw) : return Array[u8]{}
+    if out_size <= 0 {
+        @unsafe : MemFree(raw)
+        return Array[u8]{}
+    }
+    let len = out_size.to(uint)
+    let out = Array[u8]{ 0 x len }
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), len)
+        MemFree(raw)
+    }
+    return out
+}
+
+/// Decompresses DEFLATE-compressed `data` into a reusable `ByteBuffer` (appending bytes), returning bytes written.
++ fn decompress_data_into(data: local &[u8], out: ByteBuffer) uint {
+    if data.length == 0 : return 0
+    if data.length > i32.$max.to(uint) : panic("decompress_data_into: data length exceeds i32 max")
+    let out_size: i32 = 0
+    let raw = { @unsafe : <- DecompressData(data.data, data.length.to(i32), @ref(out_size)) }
+    if !isset(raw) : return 0
+    if out_size <= 0 {
+        @unsafe : MemFree(raw)
+        return 0
+    }
+    let len = out_size.to(uint)
+    let start = out.length
+    let new_len = start.checked_add(len) ! {
+        @unsafe : MemFree(raw)
+        panic("decompress_data_into: ByteBuffer length overflows")
+    }
+    out.resize(new_len)
+    @unsafe {
+        mem.copy_bytes(raw, out.data.@offset(start), len)
+        MemFree(raw)
+    }
+    return len
+}
+
+/// Encodes `data` as a Base64 string.
++ fn encode_data_base64(data: local &[u8]) String {
+    if data.length == 0 : return ""
+    if data.length > i32.$max.to(uint) : panic("encode_data_base64: data length exceeds i32 max")
+    let out_size: i32 = 0
+    let raw = { @unsafe : <- EncodeDataBase64(data.data, data.length.to(i32), @ref(out_size)) }
+    if !isset(raw) : return ""
+    let text = raw.to_string()
+    @unsafe : MemFree(raw.@cast(?ptr))
+    return text
+}
+
+/// Decodes a Base64 string to bytes.
++ fn decode_data_base64(text: String) Array[u8] {
+    if text.bytes == 0 : return Array[u8]{}
+    let out_size: i32 = 0
+    let raw = { @unsafe : <- DecodeDataBase64(text.data_cstring, @ref(out_size)) }
+    if !isset(raw) : return Array[u8]{}
+    if out_size <= 0 {
+        @unsafe : MemFree(raw)
+        return Array[u8]{}
+    }
+    let len = out_size.to(uint)
+    let out = Array[u8]{ 0 x len }
+    @unsafe {
+        mem.copy_bytes(raw, out.items(), len)
+        MemFree(raw)
+    }
+    return out
+}
+
+/// Computes the CRC32 checksum of `data`.
++ fn compute_crc32(data: local &[u8]) u32 {
+    if data.length > i32.$max.to(uint) : panic("compute_crc32: data length exceeds i32 max")
+    @unsafe : return ComputeCRC32(data.length > 0 ? data.data : null, data.length.to(i32))
+}
+
+/// Computes the MD5 hash of `data` as 4 `u32` words (16 bytes).
++ fn compute_md5(data: local &[u8]) [u32 x 4] {
+    if data.length > i32.$max.to(uint) : panic("compute_md5: data length exceeds i32 max")
+    let raw = { @unsafe : <- ComputeMD5(data.length > 0 ? data.data : null, data.length.to(i32)) }
+    let out = [u32 x 4]{ 0 ... }
+    if !isset(raw) : return out
+    @unsafe : mem.copy_bytes(raw, @ref(out), 4 * size_of(u32))
+    return out
+}
+
+/// Computes the SHA-1 hash of `data` as 5 `u32` words (20 bytes).
++ fn compute_sha1(data: local &[u8]) [u32 x 5] {
+    if data.length > i32.$max.to(uint) : panic("compute_sha1: data length exceeds i32 max")
+    let raw = { @unsafe : <- ComputeSHA1(data.length > 0 ? data.data : null, data.length.to(i32)) }
+    let out = [u32 x 5]{ 0 ... }
+    if !isset(raw) : return out
+    @unsafe : mem.copy_bytes(raw, @ref(out), 5 * size_of(u32))
+    return out
+}
+
+/// Computes the SHA-256 hash of `data` as 8 `u32` words (32 bytes).
++ fn compute_sha256(data: local &[u8]) [u32 x 8] {
+    if data.length > i32.$max.to(uint) : panic("compute_sha256: data length exceeds i32 max")
+    let raw = { @unsafe : <- ComputeSHA256(data.length > 0 ? data.data : null, data.length.to(i32)) }
+    let out = [u32 x 8]{ 0 ... }
+    if !isset(raw) : return out
+    @unsafe : mem.copy_bytes(raw, @ref(out), 8 * size_of(u32))
+    return out
 }

@@ -250,17 +250,63 @@ test "Window: draws into a render texture" {
     mats.unload()
     assert(!mats.is_valid && mats.length == 0)
 
-    // Font codepoint measurement
+    // Font methods
     let font = raylib.get_font_default()
-    let sz = raylib.measure_text_codepoints(font, Array[i32]{ 72, 105 }, 20, 2)
+    assert(font.is_valid)
+    let sz = font.measure_codepoints(Array[i32]{ 72, 105 }, 20, 2)
     assert(sz.x > 0 && sz.y > 0)
+    let sz2 = font.measure("Hi", 20, 2)
+    assert(sz2.x > 0 && sz2.y > 0)
+    assert(font.glyph_index(65) >= 0)
+    assert(font.glyph_info(65).value == 65)
+    assert(font.glyph_atlas_rec(65).width > 0)
 
-    // The ray under the middle of the screen points at the camera target
-    let ray = raylib.get_screen_to_world_ray_ex(.{ x: 32, y: 32 }, camera, 64, 64)
+    // Scoped rendering helpers (texture_mode, mode_2d, scissor_mode, blend_mode, shader_mode)
+    let cam2d = raylib.Camera2D{ offset: .{ x: 32, y: 32 }, target: .{}, zoom: 1 }
+    raylib.texture_mode(target, fn() {
+        raylib.clear_background(raylib.BLACK)
+        raylib.mode_2d(cam2d, fn() {
+            raylib.scissor_mode(0, 0, 32, 64, fn() {
+                raylib.blend_mode(.alpha, fn() {
+                    raylib.draw_rectangle(-32, -32, 64, 64, raylib.Color.rgb(200, 100, 50))
+                })
+            })
+        })
+    })
+    assert(same(pixel(target, 16, 32), raylib.Color.rgb(200, 100, 50)))
+    assert(same(pixel(target, 48, 32), raylib.BLACK))
+
+    // RenderTexture, Texture, Shader, Model lifecycle methods & heap-path set_colors (>32)
+    assert(target.is_valid && target.width == 64 && target.height == 64 && target.source_rect().height == -64)
+    assert(texture.is_valid && texture.rect().width == 2)
+    texture.set_filter(.point)
+    texture.set_wrap(.clamp)
+    let tex_img = texture.to_image()
+    assert(tex_img.is_valid)
+    tex_img.unload()
+    assert(shader.is_valid)
+    shader.set_bool(-1, true)
+    shader.set_ivec2(-1, 1, 2)
+    shader.set_uivec2(-1, 1, 2)
+    let many_colors = Array[raylib.Color]{ raylib.WHITE x 40 }
+    shader.set_colors(-1, many_colors)
+    assert(model.is_valid && model.bounding_box().max.x == 1 && model.mesh_material_index(0) == 0)
+    assert(isset(raylib.get_window_handle()))
+
+    // Camera3D picking & projection helpers
+    let ray = camera.screen_to_world_ray_ex(.{ x: 32, y: 32 }, 64, 64)
     assert(ray.direction.z < -0.99)
+    let screen_center = camera.world_to_screen_ex(.{}, 64, 64)
+    assert(screen_center.x > 30 && screen_center.x < 34)
 
-    raylib.unload_texture(texture)
-    raylib.unload_model(model)
-    raylib.unload_render_texture(target)
+    texture.unload()
+    texture.unload()
+    assert(!texture.is_valid)
+    model.unload()
+    model.unload()
+    shader.unload()
+    shader.unload()
+    target.unload()
+    target.unload()
     raylib.close_window()
 }

@@ -5,29 +5,46 @@ fn near(a: f32, b: f32, eps: f32 (0.001)) bool {
     return d < eps && d > -eps
 }
 
-test "Vectors: arithmetic, length, and helpers" {
+test "Vectors: arithmetic, operators, length, and helpers" {
     let a = raylib.Vector3{ x: 1, y: 2, z: 3 }
     let b = raylib.Vector3{ x: 4, y: 6, z: 3 }
     let sum = a + b
-    assert(sum.x == 5 && sum.y == 8 && sum.z == 6)
+    assert(sum == raylib.Vector3.new(5, 8, 6))
+    assert(sum != a)
     let diff = b - a
-    assert(diff.x == 3 && diff.y == 4 && diff.z == 0)
+    assert(diff == raylib.Vector3.new(3, 4, 0))
     assert(diff.length() == 5)
     assert(a.distance(b) == 5)
     assert(a.distance_sqr(b) == 25)
     assert(a.dot(b) == 4 + 12 + 9)
     let cross = raylib.Vector3{ x: 1 }.cross(raylib.Vector3{ y: 1 })
-    assert(cross.x == 0 && cross.y == 0 && cross.z == 1)
+    assert(cross == raylib.Vector3{ z: 1 })
     let unit = diff.normalize()
     assert(unit.x == 0.6 && unit.y == 0.8)
-    assert(raylib.Vector3{}.normalize().length() == 0)
+    assert(raylib.Vector3.zero().normalize().length() == 0)
+    assert(raylib.Vector3.one() == raylib.Vector3.new(1, 1, 1))
     let half = a.lerp(b, 0.5)
-    assert(half.x == 2.5 && half.y == 4 && half.z == 3)
+    assert(half == raylib.Vector3.new(2.5, 4, 3))
 
-    // Vector3 new helpers
+    // Vector3 operators * and / (f32, f64 literal, int literal, pairwise)
+    let f2: f32 = 2.0
+    assert(a * f2 == raylib.Vector3.new(2, 4, 6))
+    assert(a * 2.0 == raylib.Vector3.new(2, 4, 6))
+    assert(a * 2 == raylib.Vector3.new(2, 4, 6))
+    assert(a * b == raylib.Vector3.new(4, 12, 9))
+    assert((raylib.Vector3.new(4, 6, 8) / f2) == raylib.Vector3.new(2, 3, 4))
+    assert((raylib.Vector3.new(4, 6, 8) / 2.0) == raylib.Vector3.new(2, 3, 4))
+    assert((raylib.Vector3.new(4, 6, 8) / 2) == raylib.Vector3.new(2, 3, 4))
+    assert((raylib.Vector3.new(8, 9, 12) / raylib.Vector3.new(2, 3, 4)) == raylib.Vector3.new(4, 3, 3))
+    assert(raylib.Vector3.new(2, 4, 5).invert().almost_equals(.{ x: 0.5, y: 0.25, z: 0.2 }))
+
+    // Vector3 helpers
     let clamped = raylib.Vector3{ x: -5, y: 2, z: 10 }.clamp(.{ x: 0, y: 0, z: 0 }, .{ x: 3, y: 3, z: 3 })
     assert(clamped.almost_equals(.{ x: 0, y: 2, z: 3 }))
+    assert(raylib.Vector3.new(3, 4, 0).clamp_length(1, 2).almost_equals(.{ x: 1.2, y: 1.6, z: 0 }, 0.001))
+    assert(raylib.Vector3.new(3, 4, 0).clamp_length(10, 20).almost_equals(.{ x: 6, y: 8, z: 0 }, 0.001))
     assert(raylib.Vector3{ x: 1, y: -1, z: 0 }.reflect(.{ y: 1 }).almost_equals(.{ x: 1, y: 1, z: 0 }))
+    assert(raylib.Vector3{ x: 0, y: -1, z: 0 }.refract(.{ y: 1 }, 1.0).almost_equals(.{ x: 0, y: -1, z: 0 }))
     assert(a.min(b).almost_equals(.{ x: 1, y: 2, z: 3 }))
     assert(a.max(b).almost_equals(.{ x: 4, y: 6, z: 3 }))
     let stepped = raylib.Vector3{}.move_towards(.{ x: 10 }, 3)
@@ -35,11 +52,43 @@ test "Vectors: arithmetic, length, and helpers" {
     assert(raylib.Vector3{}.move_towards(.{ x: 2 }, 5).almost_equals(.{ x: 2 }))
     assert(near(raylib.Vector3{ x: 1 }.angle(.{ y: 1 }), raylib.PI.to(f32) / 2))
 
-    // Vector2 helpers
-    let v = raylib.Vector2{ x: 3, y: 4 }
+    // Project, reject, perpendicular, barycenter, cubic_hermite
+    let proj = raylib.Vector3.new(3, 4, 0).project(.{ x: 1 })
+    assert(proj.almost_equals(.{ x: 3 }))
+    let rej = raylib.Vector3.new(3, 4, 0).reject(.{ x: 1 })
+    assert(rej.almost_equals(.{ y: 4 }))
+    let p3 = raylib.Vector3.new(1, 2, 3)
+    assert(near(p3.dot(p3.perpendicular()), 0, 0.0001))
+    let bary = raylib.Vector3.new(0.25, 0.25, 0).barycenter(.{ x: 0, y: 0 }, .{ x: 1, y: 0 }, .{ x: 0, y: 1 })
+    assert(bary.almost_equals(.{ x: 0.5, y: 0.25, z: 0.25 }, 0.001))
+    let ch0 = raylib.Vector3.zero().cubic_hermite(.{ x: 1 }, .{ x: 10 }, .{ x: 1 }, 0)
+    let ch1 = raylib.Vector3.zero().cubic_hermite(.{ x: 1 }, .{ x: 10 }, .{ x: 1 }, 1)
+    assert(ch0 == raylib.Vector3.zero() && ch1 == raylib.Vector3{ x: 10 })
+
+    // Unproject: center of NDC (0, 0, -1) with look_at(0,0,5 -> 0,0,0) and perspective(90, 1, 1, 10) lies at (0, 0, 4)
+    let view = raylib.Matrix.look_at(.{ z: 5 }, .{}, .{ y: 1 })
+    let persp = raylib.Matrix.perspective(raylib.PI.to(f32) / 2, 1.0, 1.0, 10.0)
+    let unp = raylib.Vector3.new(0, 0, -1).unproject(persp, view)
+    assert(unp.almost_equals(.{ x: 0, y: 0, z: 4 }, 0.001))
+
+    // Vector2 operators & helpers
+    let v = raylib.Vector2.new(3, 4)
+    assert(raylib.Vector2.zero() == raylib.Vector2{} && raylib.Vector2.one() == raylib.Vector2.new(1, 1))
     assert(v.length() == 5)
     assert(v.distance_sqr(.{}) == 25)
-    assert((v + v).x == 6 && (v - v).y == 0)
+    assert((v + v) == raylib.Vector2.new(6, 8) && (v - v) == raylib.Vector2.zero())
+    assert(v * 2.0 == raylib.Vector2.new(6, 8))
+    assert(v * raylib.Vector2.new(2, 3) == raylib.Vector2.new(6, 12))
+    assert((raylib.Vector2.new(6, 8) / 2.0) == v)
+    assert((raylib.Vector2.new(6, 12) / raylib.Vector2.new(2, 3)) == v)
+    assert(raylib.Vector2.new(2, 4).invert().almost_equals(.{ x: 0.5, y: 0.25 }))
+    assert(raylib.Vector2.new(1, 0).cross(.{ x: 0, y: 1 }) == 1)
+    assert(raylib.Vector2.new(3, 4).perp() == raylib.Vector2.new(-4, 3))
+    assert(v.clamp_length(1, 2.5).almost_equals(.{ x: 1.5, y: 2.0 }, 0.001))
+    assert(raylib.Vector2.new(1, 2).transform(raylib.Matrix.translate(5, 6, 0)) == raylib.Vector2.new(6, 8))
+    assert(near(raylib.Vector2.zero().line_angle(.{ x: 1, y: 0 }), 0))
+    assert(raylib.Vector2.new(0, -1).refract(.{ y: 1 }, 1.0).almost_equals(.{ x: 0, y: -1 }))
+
     let turned = raylib.Vector2{ x: 1 }.rotate(raylib.PI.to(f32) / 2)
     assert(turned.almost_equals(.{ x: 0, y: 1 }, 0.0001))
     assert(raylib.Vector2{ x: -2, y: 5 }.clamp(.{ x: 0, y: 0 }, .{ x: 3, y: 3 }).almost_equals(.{ x: 0, y: 3 }))
@@ -53,17 +102,28 @@ test "Vectors: arithmetic, length, and helpers" {
 test "Vectors: rotating around an axis (including zero axis)" {
     let x = raylib.Vector3{ x: 1 }
     let r = x.rotate_by_axis_angle(raylib.Vector3{ y: 1 }, raylib.PI.to(f32) / 2)
-    // A quarter turn around y takes +x to -z
     assert(near(r.x, 0) && near(r.z, -1))
 
-    // Zero axis must leave the vector unchanged (not scaled by cos(angle))
     let unchanged = raylib.Vector3{ x: 2, y: 3, z: 4 }.rotate_by_axis_angle(.{}, raylib.PI.to(f32) / 2)
     assert(unchanged.almost_equals(.{ x: 2, y: 3, z: 4 }))
 }
 
-test "Quaternions: axis-angle, euler, matrix, slerp, invert, rotate" {
+test "Vector4 and Quaternions: operators, axis-angle, euler, matrix, slerp, from_v3_to_v3" {
+    let v4a = raylib.Vector4.new(1, 2, 3, 4)
+    let v4b = raylib.Vector4.new(2, 4, 6, 8)
+    assert(raylib.Vector4.zero() == raylib.Vector4{} && raylib.Vector4.one() == raylib.Vector4.new(1, 1, 1, 1))
+    assert(v4a * 2.0 == v4b)
+    assert((v4b / 2.0) == v4a)
+    assert((v4b / v4a) == raylib.Vector4.new(2, 2, 2, 2))
+    assert(v4a.negate() == raylib.Vector4.new(-1, -2, -3, -4))
+    assert(v4a.min(v4b) == v4a && v4a.max(v4b) == v4b)
+    assert(raylib.Vector4.new(-1, 5, 2, 10).clamp(raylib.Vector4.zero(), v4a) == raylib.Vector4.new(0, 2, 2, 4))
+    assert(near(raylib.Vector4.zero().distance(.{ x: 3, y: 4 }), 5))
+    assert(raylib.Vector4.zero().distance_sqr(.{ x: 3, y: 4 }) == 25)
+    assert(raylib.Vector4.zero().move_towards(.{ x: 10 }, 4).almost_equals(.{ x: 4 }))
+
     let id = raylib.Quaternion.identity()
-    assert(id.x == 0 && id.y == 0 && id.z == 0 && id.w == 1)
+    assert(id == raylib.Quaternion.new(0, 0, 0, 1))
     assert(id.rotate_vector3(.{ x: 1, y: 2, z: 3 }).almost_equals(.{ x: 1, y: 2, z: 3 }))
 
     let half_pi = raylib.PI.to(f32) / 2
@@ -72,14 +132,28 @@ test "Quaternions: axis-angle, euler, matrix, slerp, invert, rotate" {
     assert(rot.almost_equals(.{ z: -1 }, 0.001))
     assert(raylib.Vector3{ x: 1 }.rotate_by_quaternion(qy).almost_equals(.{ z: -1 }, 0.001))
 
+    // to_axis_angle round-trip
+    let aa = qy.to_axis_angle()
+    assert(aa.axis.almost_equals(.{ y: 1 }, 0.001) && near(aa.angle, half_pi, 0.001))
+
     // Zero axis gives identity
     assert(raylib.Quaternion.from_axis_angle(.{}, 1.2).almost_equals(id))
 
-    // Multiply and invert
+    // Operator * (Hamilton product), conjugate, invert
     let qy_inv = qy.invert()
-    assert(qy.multiply(qy_inv).almost_equals(id, 0.001))
-    let qy2 = qy.multiply(qy)
+    assert(qy.conjugate().almost_equals(qy_inv, 0.001))
+    assert((qy * qy_inv).almost_equals(id, 0.001))
+    let qy2 = qy * qy
     assert(qy2.rotate_vector3(.{ x: 1 }).almost_equals(.{ x: -1 }, 0.001))
+
+    // from_vector3_to_vector3 (normal, same, opposite, zero)
+    let q_xy = raylib.Quaternion.from_vector3_to_vector3(.{ x: 1 }, .{ y: 1 })
+    assert(q_xy.rotate_vector3(.{ x: 1 }).almost_equals(.{ y: 1 }, 0.001))
+    let q_same = raylib.Quaternion.from_vector3_to_vector3(.{ x: 2 }, .{ x: 5 })
+    assert(q_same.rotate_vector3(.{ x: 1 }).almost_equals(.{ x: 1 }, 0.001))
+    let q_opp = raylib.Quaternion.from_vector3_to_vector3(.{ x: 1 }, .{ x: -1 })
+    assert(q_opp.rotate_vector3(.{ x: 1 }).almost_equals(.{ x: -1 }, 0.001))
+    assert(raylib.Quaternion.from_vector3_to_vector3(.{}, .{ x: 1 }) == id)
 
     // Euler round-trip
     let qe = raylib.Quaternion.from_euler(0.3, 0.5, 0.2)
@@ -89,7 +163,6 @@ test "Quaternions: axis-angle, euler, matrix, slerp, invert, rotate" {
     // Matrix <-> Quaternion round-trip across all principal axes
     let q_from_m = raylib.Quaternion.from_matrix(qy.to_matrix())
     assert(q_from_m.rotate_vector3(.{ x: 1, y: 2, z: 3 }).almost_equals(qy.rotate_vector3(.{ x: 1, y: 2, z: 3 }), 0.001))
-
     let qx180 = raylib.Quaternion.from_axis_angle(.{ x: 1 }, raylib.PI.to(f32))
     assert(raylib.Quaternion.from_matrix(qx180.to_matrix()).rotate_vector3(.{ y: 1 }).almost_equals(.{ y: -1 }, 0.001))
     let qy180 = raylib.Quaternion.from_axis_angle(.{ y: 1 }, raylib.PI.to(f32))
@@ -97,78 +170,223 @@ test "Quaternions: axis-angle, euler, matrix, slerp, invert, rotate" {
     let qz180 = raylib.Quaternion.from_axis_angle(.{ z: 1 }, raylib.PI.to(f32))
     assert(raylib.Quaternion.from_matrix(qz180.to_matrix()).rotate_vector3(.{ x: 1 }).almost_equals(.{ x: -1 }, 0.001))
 
-    // Slerp halfway between 0 and 90 deg is 45 deg
+    // Slerp & cubic Hermite spline
     let mid = id.slerp(qy, 0.5)
     let mid_v = mid.rotate_vector3(.{ x: 1 })
     assert(near(mid_v.x, 0.7071, 0.002) && near(mid_v.z, -0.7071, 0.002))
-
-    // Slerp handles negated equivalent quaternion via shortest arc
     let neg_qy = qy.scale(-1)
     let mid_neg = id.slerp(neg_qy, 0.5)
     assert(mid_neg.rotate_vector3(.{ x: 1 }).almost_equals(mid_v, 0.002))
+    assert(id.cubic_hermite_spline(.{}, qy, .{}, 0).almost_equals(id, 0.001))
+    assert(id.cubic_hermite_spline(.{}, qy, .{}, 1).almost_equals(qy, 0.001))
+
+    // Transform Vector4 by matrix
+    assert(raylib.Vector4.new(1, 2, 3, 1).transform(raylib.Matrix.translate(4, 5, 6)) == raylib.Vector4.new(5, 7, 9, 1))
 }
 
-test "Matrices: transforms, transpose, determinant, invert, projections, look_at" {
+test "Matrices and Transforms: operators, compose/decompose, projections, look_at" {
     let p = raylib.Vector3{ x: 1, y: 1, z: 1 }
     let moved = p.transform(raylib.Matrix.translate(1, 2, 3))
-    assert(moved.x == 2 && moved.y == 3 && moved.z == 4)
-    // Scale first, then move
-    let m = raylib.Matrix.scaling(2, 2, 2).multiply(raylib.Matrix.translate(1, 0, 0))
+    assert(moved == raylib.Vector3.new(2, 3, 4))
+
+    // Scale first, then move (using * operator and Matrix.scale alias)
+    let m = raylib.Matrix.scale(2, 2, 2) * raylib.Matrix.translate(1, 0, 0)
+    assert(raylib.Matrix.scale(2, 3, 4) == raylib.Matrix.scaling(2, 3, 4))
     let q = p.transform(m)
-    assert(q.x == 3 && q.y == 2 && q.z == 2)
-    let same = p.transform(raylib.Matrix.identity())
-    assert(same.x == 1 && same.y == 1 && same.z == 1)
+    assert(q == raylib.Vector3.new(3, 2, 2))
+    assert(p.transform(raylib.Matrix.identity()) == p)
+    assert(raylib.Matrix.identity().trace() == 4)
+    assert((raylib.Matrix.identity() + raylib.Matrix.identity()).trace() == 8)
+    assert((raylib.Matrix.identity() - raylib.Matrix.identity()).trace() == 0)
+
+    let f16 = raylib.Matrix.translate(7, 8, 9).to_float16()
+    assert(f16[0] == 1 && f16[5] == 1 && f16[12] == 7 && f16[13] == 8 && f16[14] == 9 && f16[15] == 1)
+
     let turned = raylib.Vector3{ x: 1 }.transform(raylib.Matrix.rotate_y(raylib.PI.to(f32) / 2))
     assert(turned.z < -0.9999)
 
-    // Arbitrary-axis rotate matches rotate_y and handles zero axis
+    // rotate_xyz / rotate_zyx sanity
+    assert(raylib.Vector3{ x: 1 }.transform(raylib.Matrix.rotate_zyx(.{ y: raylib.PI.to(f32) / 2 })).almost_equals(.{ z: -1 }, 0.001))
+    assert(raylib.Matrix.rotate_xyz(.{}).almost_equals(raylib.Matrix.identity()))
+
+    // Arbitrary-axis rotate
     let arb = raylib.Vector3{ x: 1 }.transform(raylib.Matrix.rotate(.{ y: 2 }, raylib.PI.to(f32) / 2))
     assert(arb.almost_equals(.{ z: -1 }, 0.001))
-    assert(raylib.Matrix.rotate(.{}, 1.0).m0 == 1 && raylib.Matrix.rotate(.{}, 1.0).m15 == 1)
+    assert(raylib.Matrix.rotate(.{}, 1.0) == raylib.Matrix.identity())
 
     // Determinant, transpose, invert
     assert(near(m.determinant(), 8.0))
     let m_inv = m.invert()
-    let prod = m.multiply(m_inv)
-    assert(near(prod.m0, 1) && near(prod.m5, 1) && near(prod.m10, 1) && near(prod.m15, 1))
-    assert(near(prod.m12, 0) && near(prod.m13, 0) && near(prod.m14, 0))
-    // Singular matrix inverts to zero cleanly
+    assert((m * m_inv).almost_equals(raylib.Matrix.identity(), 0.001))
     let singular = raylib.Matrix{}
     assert(singular.determinant() == 0 && singular.invert().m0 == 0)
 
     let tr = raylib.Matrix.translate(2, 3, 4).transpose()
     assert(tr.m3 == 2 && tr.m7 == 3 && tr.m11 == 4 && tr.m12 == 0)
 
-    // LookAt: eye at (0, 0, 5) looking at origin puts origin at z = -5 in view space
-    let view = raylib.Matrix.look_at(.{ z: 5 }, .{}, .{ y: 1 })
-    let origin_view = raylib.Vector3{}.transform(view)
-    assert(origin_view.almost_equals(.{ z: -5 }, 0.001))
+    // Compose <-> Decompose round-trip with non-uniform scale + rotation + translation
+    let orig_t = raylib.Vector3.new(3, -5, 12)
+    let orig_r = raylib.Quaternion.from_axis_angle(.{ x: 0.3, y: 1.0, z: -0.2 }, 1.1)
+    let orig_s = raylib.Vector3.new(2.0, 3.5, 0.5)
+    let composed = raylib.Matrix.compose(orig_t, orig_r, orig_s)
+    let dec = composed.decompose()
+    assert(dec.translation.almost_equals(orig_t, 0.001))
+    assert(dec.scale.almost_equals(orig_s, 0.001))
+    let recomposed = dec.to_matrix()
+    assert(recomposed.almost_equals(composed, 0.002))
 
-    // Perspective & ortho sanity
+    // Transform identity & lerp
+    let t_id = raylib.Transform.identity()
+    assert(t_id.to_matrix().almost_equals(raylib.Matrix.identity()))
+    let t_end = raylib.Transform{
+        translation: .{ x: 10, y: 0, z: 0 }
+        rotation: raylib.Quaternion.from_axis_angle(.{ y: 1 }, raylib.PI.to(f32) / 2)
+        scale: .{ x: 3, y: 3, z: 3 }
+    }
+    let t_mid = t_id.lerp(t_end, 0.5)
+    assert(t_mid.translation.almost_equals(.{ x: 5 }) && t_mid.scale.almost_equals(.{ x: 2, y: 2, z: 2 }))
+    assert(t_id == raylib.Transform.identity())
+
+    // LookAt, perspective, frustum, ortho
+    let view = raylib.Matrix.look_at(.{ z: 5 }, .{}, .{ y: 1 })
+    assert(raylib.Vector3{}.transform(view).almost_equals(.{ z: -5 }, 0.001))
     let persp = raylib.Matrix.perspective(raylib.PI.to(f32) / 2, 2.0, 0.1, 100.0)
     assert(near(persp.m5, 1.0, 0.001) && near(persp.m0, 0.5, 0.001) && persp.m11 == -1.0)
+    let frust = raylib.Matrix.frustum(-0.2, 0.2, -0.1, 0.1, 0.1, 100.0)
+    assert(frust.almost_equals(persp, 0.001))
     let ortho = raylib.Matrix.ortho(-2, 2, -1, 1, 0, 10)
     assert(near(ortho.m0, 0.5) && near(ortho.m5, 1.0) && near(ortho.m10, -0.2) && ortho.m15 == 1.0)
 }
 
-test "Rectangles and Color methods" {
-    let r1 = raylib.Rectangle{ x: 10, y: 20, width: 30, height: 40 }
-    let r2 = raylib.Rectangle{ x: 25, y: 40, width: 30, height: 40 }
+test "Rectangles, BoundingBox, Ray, and Color methods" {
+    let r1 = raylib.Rectangle.new(10, 20, 30, 40)
+    let r2 = raylib.Rectangle.new(25, 40, 30, 40)
+    assert(r1 == raylib.Rectangle{ x: 10, y: 20, width: 30, height: 40 })
+    assert(r1.almost_equals(r1))
     assert(r1.position().almost_equals(.{ x: 10, y: 20 }))
     assert(r1.size().almost_equals(.{ x: 30, y: 40 }))
     assert(r1.center().almost_equals(.{ x: 25, y: 40 }))
-    assert(r1.contains(.{ x: 20, y: 30 }))
-    assert(!r1.contains(.{ x: 5, y: 30 }))
+    assert(r1.left() == 10 && r1.right() == 40 && r1.top() == 20 && r1.bottom() == 60)
+    assert(r1.area() == 1200 && !r1.is_empty() && raylib.Rectangle{}.is_empty())
+    assert(r1.contains(.{ x: 20, y: 30 }) && !r1.contains(.{ x: 5, y: 30 }))
     assert(r1.overlaps(r2))
-    let inter = r1.intersection(r2)
-    assert(inter.x == 25 && inter.y == 40 && inter.width == 15 && inter.height == 20)
+    assert(r1.overlaps_circle(.{ x: 15, y: 25 }, 5))
+    assert(r1.intersection(r2) == raylib.Rectangle.new(25, 40, 15, 20))
+    assert(r1.union(r2) == raylib.Rectangle.new(10, 20, 45, 60))
+    assert(r1.expand(5) == raylib.Rectangle.new(5, 15, 40, 50))
+    assert(r1.inset(5) == raylib.Rectangle.new(15, 25, 20, 30))
+    assert(r1.inset(100).is_empty())
+    assert(r1.translate(.{ x: 3, y: -4 }) == raylib.Rectangle.new(13, 16, 30, 40))
 
-    assert(raylib.RED.equals(raylib.RED))
-    assert(!raylib.RED.equals(raylib.BLUE))
+    // BoundingBox
+    let box = raylib.BoundingBox.from_center_size(.{ x: 1, y: 2, z: 3 }, .{ x: 2, y: 4, z: 6 })
+    assert(box.center() == raylib.Vector3.new(1, 2, 3))
+    assert(box.size() == raylib.Vector3.new(2, 4, 6))
+    assert(box.extents() == raylib.Vector3.new(1, 2, 3))
+    assert(box.contains_point(.{ x: 1, y: 2, z: 3 }) && !box.contains_point(.{ x: 5, y: 2, z: 3 }))
+    assert(box.overlaps(box.translate(.{ x: 1 })))
+    assert(box.overlaps_sphere(.{ x: 2.5, y: 2, z: 3 }, 1.0))
+    let expanded = box.expand(.{ x: 10, y: 2, z: 3 })
+    assert(expanded.max.x == 10 && expanded.min.x == 0)
+    let merged = box.merge(box.translate(.{ x: 4 }))
+    assert(merged.min.x == 0 && merged.max.x == 6)
+    let xformed = box.transform(raylib.Matrix.translate(10, 0, 0))
+    assert(xformed.center().almost_equals(.{ x: 11, y: 2, z: 3 }, 0.001))
+
+    // Ray
+    let ray = raylib.Ray.new(.{ z: -5 }, .{ z: 2 })
+    assert(ray.direction == raylib.Vector3{ z: 1 })
+    assert(ray.point_at(3) == raylib.Vector3{ z: -2 })
+    assert(ray.hit_sphere(.{}, 1).hit)
+    assert(ray.hit_box(raylib.BoundingBox.from_center_size(.{}, .{ x: 2, y: 2, z: 2 })).hit)
+    assert(ray.hit_triangle(.{ x: -1, y: -1 }, .{ x: 1, y: -1 }, .{ x: 0, y: 1 }).hit)
+    assert(ray.hit_quad(.{ x: -1, y: -1 }, .{ x: 1, y: -1 }, .{ x: 1, y: 1 }, .{ x: -1, y: 1 }).hit)
+    let plane_hit = ray.hit_plane(.{ z: 2 }, .{ z: 1 })
+    assert(plane_hit.hit && near(plane_hit.distance, 7) && plane_hit.point.almost_equals(.{ z: 2 }) && plane_hit.normal.almost_equals(.{ z: -1 }))
+    assert(!ray.hit_plane(.{ z: -10 }, .{ z: 1 }).hit)
+    assert(!ray.hit_plane(.{}, .{ y: 1 }).hit)
+
+    // Color methods & operators
+    assert(raylib.RED == raylib.RED && raylib.RED != raylib.BLUE)
+    let hex_c = raylib.Color.from_hex(0x11223344)
+    assert(hex_c == raylib.Color.rgba(0x11, 0x22, 0x33, 0x44))
+    assert(hex_c.to_hex() == 0x11223344)
+    assert(raylib.Color.from_hex_rgb(0xff8040) == raylib.Color.rgb(255, 128, 64))
+    assert(raylib.Color.from_hex_rgb(0xff8040, 100) == raylib.Color.rgba(255, 128, 64, 100))
+    assert(raylib.Color.from_hsv(240, 1, 1) == raylib.Color.rgb(0, 0, 255))
+    let norm = raylib.Color.rgba(255, 0, 51, 255).normalize()
+    assert(raylib.Color.from_normalized(norm) == raylib.Color.rgba(255, 0, 51, 255))
+    assert(raylib.Color.rgb(200, 200, 200).brightness(-0.5).r == 100)
+    let contrasted = raylib.Color.rgb(200, 200, 200).contrast(0.5)
+    assert(contrasted.r > 200)
+    let blended = raylib.BLACK.alpha_blend(raylib.WHITE.alpha(0.5))
+    assert(blended.r == 127 || blended.r == 128)
     let mid = raylib.BLACK.lerp(raylib.WHITE, 0.5)
     assert(mid.r == 127 || mid.r == 128)
     let tinted = raylib.WHITE.tint(raylib.Color.rgb(10, 20, 30))
-    assert(tinted.equals(raylib.Color.rgb(10, 20, 30)))
+    assert(tinted == raylib.Color.rgb(10, 20, 30))
     let hsv = raylib.Color.rgb(0, 255, 0).to_hsv()
     assert(near(hsv.x, 120) && near(hsv.y, 1) && near(hsv.z, 1))
+}
+
+test "Scalar math, easing, and 3D splines" {
+    assert(raylib.clamp(-5, 0, 10) == 0 && raylib.clamp(15, 0, 10) == 10 && raylib.clamp(5, 0, 10) == 5)
+    assert(near(raylib.lerp(10, 20, 0.25), 12.5))
+    assert(near(raylib.inverse_lerp(10, 20, 12.5), 0.25))
+    assert(raylib.inverse_lerp(5, 5, 5) == 0)
+    assert(near(raylib.remap(5, 0, 10, 100, 200), 150))
+    assert(near(raylib.wrap(370, 0, 360), 10))
+    assert(near(raylib.wrap(-10, 0, 360), 350))
+    assert(raylib.move_towards(0, 10, 3) == 3 && raylib.move_towards(9, 10, 3) == 10)
+    assert(raylib.smoothstep(0, 10, 0) == 0 && near(raylib.smoothstep(0, 10, 5), 0.5) && raylib.smoothstep(0, 10, 10) == 1)
+    assert(raylib.smootherstep(0, 10, 0) == 0 && near(raylib.smootherstep(0, 10, 5), 0.5) && raylib.smootherstep(0, 10, 10) == 1)
+    let damped = raylib.damp(0, 10, 5, 0.1)
+    assert(damped > 3 && damped < 5)
+    let pi = raylib.PI.to(f32)
+    assert(near(raylib.angle_diff(0.1, 2.0 * pi - 0.1), -0.2, 0.001))
+    assert(near(raylib.lerp_angle(0.1, 2.0 * pi - 0.1, 0.5), 0.0, 0.001))
+
+    // All easing functions hit 0 at t=0 and 1 at t=1
+    assert(raylib.ease_linear(0) == 0 && raylib.ease_linear(1) == 1)
+    assert(raylib.ease_in_quad(0) == 0 && raylib.ease_in_quad(1) == 1 && near(raylib.ease_in_quad(0.5), 0.25))
+    assert(raylib.ease_out_quad(0) == 0 && raylib.ease_out_quad(1) == 1 && near(raylib.ease_out_quad(0.5), 0.75))
+    assert(raylib.ease_in_out_quad(0) == 0 && raylib.ease_in_out_quad(1) == 1 && near(raylib.ease_in_out_quad(0.5), 0.5))
+    assert(raylib.ease_in_cubic(0) == 0 && raylib.ease_in_cubic(1) == 1)
+    assert(raylib.ease_out_cubic(0) == 0 && raylib.ease_out_cubic(1) == 1)
+    assert(raylib.ease_in_out_cubic(0) == 0 && raylib.ease_in_out_cubic(1) == 1 && near(raylib.ease_in_out_cubic(0.5), 0.5))
+    assert(raylib.ease_in_quart(0) == 0 && raylib.ease_in_quart(1) == 1)
+    assert(raylib.ease_out_quart(0) == 0 && raylib.ease_out_quart(1) == 1)
+    assert(raylib.ease_in_out_quart(0) == 0 && raylib.ease_in_out_quart(1) == 1 && near(raylib.ease_in_out_quart(0.5), 0.5))
+    assert(near(raylib.ease_in_sine(0), 0) && near(raylib.ease_in_sine(1), 1))
+    assert(near(raylib.ease_out_sine(0), 0) && near(raylib.ease_out_sine(1), 1))
+    assert(near(raylib.ease_in_out_sine(0), 0) && near(raylib.ease_in_out_sine(1), 1) && near(raylib.ease_in_out_sine(0.5), 0.5))
+    assert(raylib.ease_in_expo(0) == 0 && near(raylib.ease_in_expo(1), 1))
+    assert(near(raylib.ease_out_expo(0), 0) && raylib.ease_out_expo(1) == 1)
+    assert(raylib.ease_in_out_expo(0) == 0 && raylib.ease_in_out_expo(1) == 1 && near(raylib.ease_in_out_expo(0.5), 0.5))
+    assert(near(raylib.ease_in_circ(0), 0) && near(raylib.ease_in_circ(1), 1))
+    assert(near(raylib.ease_out_circ(0), 0) && near(raylib.ease_out_circ(1), 1))
+    assert(near(raylib.ease_in_out_circ(0), 0) && near(raylib.ease_in_out_circ(1), 1) && near(raylib.ease_in_out_circ(0.5), 0.5))
+    assert(near(raylib.ease_in_back(0), 0) && near(raylib.ease_in_back(1), 1))
+    assert(near(raylib.ease_out_back(0), 0) && near(raylib.ease_out_back(1), 1))
+    assert(near(raylib.ease_in_out_back(0), 0) && near(raylib.ease_in_out_back(1), 1) && near(raylib.ease_in_out_back(0.5), 0.5))
+    assert(raylib.ease_in_elastic(0) == 0 && raylib.ease_in_elastic(1) == 1)
+    assert(raylib.ease_out_elastic(0) == 0 && raylib.ease_out_elastic(1) == 1)
+    assert(raylib.ease_in_out_elastic(0) == 0 && raylib.ease_in_out_elastic(1) == 1)
+    assert(near(raylib.ease_in_bounce(0), 0) && near(raylib.ease_in_bounce(1), 1))
+    assert(near(raylib.ease_out_bounce(0), 0) && near(raylib.ease_out_bounce(1), 1))
+    assert(near(raylib.ease_in_out_bounce(0), 0) && near(raylib.ease_in_out_bounce(1), 1) && near(raylib.ease_in_out_bounce(0.5), 0.5))
+
+    // 3D splines / Beziers
+    let bq0 = raylib.bezier_quadratic_3d(.{ x: 0 }, .{ x: 1, y: 2 }, .{ x: 2 }, 0)
+    let bq_mid = raylib.bezier_quadratic_3d(.{ x: 0 }, .{ x: 1, y: 2 }, .{ x: 2 }, 0.5)
+    let bq1 = raylib.bezier_quadratic_3d(.{ x: 0 }, .{ x: 1, y: 2 }, .{ x: 2 }, 1)
+    assert(bq0 == raylib.Vector3{ x: 0 } && bq_mid.almost_equals(.{ x: 1, y: 1 }) && bq1 == raylib.Vector3{ x: 2 })
+
+    let bc_mid = raylib.bezier_cubic_3d(.{ x: 0 }, .{ x: 0, y: 4 }, .{ x: 4, y: 4 }, .{ x: 4 }, 0.5)
+    assert(bc_mid.almost_equals(.{ x: 2, y: 3 }))
+
+    let cr0 = raylib.catmull_rom_3d(.{ x: -1 }, .{ x: 0 }, .{ x: 1 }, .{ x: 2 }, 0)
+    let cr_mid = raylib.catmull_rom_3d(.{ x: -1 }, .{ x: 0 }, .{ x: 1 }, .{ x: 2 }, 0.5)
+    let cr1 = raylib.catmull_rom_3d(.{ x: -1 }, .{ x: 0 }, .{ x: 1 }, .{ x: 2 }, 1)
+    assert(cr0.almost_equals(.{ x: 0 }) && cr_mid.almost_equals(.{ x: 0.5 }) && cr1.almost_equals(.{ x: 1 }))
 }

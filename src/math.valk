@@ -1,4 +1,4 @@
-// Vector, quaternion, matrix, rectangle and color math.
+// Vector, quaternion, matrix, transform, rectangle, bounding box, ray, color, easing and spline math.
 // raymath is inline C that libraylib does not export, so these follow its formulas in valk.
 
 use valk.math
@@ -23,7 +23,27 @@ fn f32_almost_equals(a: f32, b: f32, epsilon: f32) bool {
     return diff <= epsilon.to(f64) * scale.to(f64)
 }
 
+/// Rotation axis and angle (in radians) extracted from a `Quaternion`.
++ struct AxisAngle {
+    /// Unit rotation axis.
+    + axis: Vector3 (.{})
+    /// Rotation angle in radians.
+    + angle: f32 (0)
+}
+
 extend Vector2 {
+    /// Zero vector `(0, 0)`.
+    + static fn zero() Vector2 {
+        return Vector2{ x: 0, y: 0 }
+    }
+    /// Unit ones vector `(1, 1)`.
+    + static fn one() Vector2 {
+        return Vector2{ x: 1, y: 1 }
+    }
+    /// Constructs a `Vector2` from `x` and `y`.
+    + static fn new(x: f32, y: f32) Vector2 {
+        return Vector2{ x: x, y: y }
+    }
     /// Adds the components: `a + b`.
     + fn add(other: Vector2) Vector2 $add {
         return Vector2{ x: this.x + other.x, y: this.y + other.y }
@@ -32,21 +52,61 @@ extend Vector2 {
     + fn sub(other: Vector2) Vector2 $sub {
         return Vector2{ x: this.x - other.x, y: this.y - other.y }
     }
-    /// Multiplies both components by `factor`.
-    + fn scale(factor: f32) Vector2 {
+    /// Multiplies both components by `factor`: `v * s`.
+    + fn scale(factor: f32) Vector2 $mul {
         return Vector2{ x: this.x * factor, y: this.y * factor }
     }
-    /// Multiplies the components pairwise.
-    + fn multiply(other: Vector2) Vector2 {
+    /// Multiplies both components by an `f64` factor: `v * 2.0`.
+    + fn scale_f64(factor: f64) Vector2 $mul {
+        return this.scale(factor.to(f32))
+    }
+    /// Multiplies both components by an integer factor: `v * 2`.
+    + fn scale_int(factor: int) Vector2 $mul {
+        return this.scale(factor.to(f32))
+    }
+    /// Multiplies the components pairwise: `a * b`.
+    + fn multiply(other: Vector2) Vector2 $mul {
         return Vector2{ x: this.x * other.x, y: this.y * other.y }
+    }
+    /// Divides both components by `factor`: `v / s`.
+    + fn divide_scalar(factor: f32) Vector2 $div {
+        return Vector2{ x: this.x / factor, y: this.y / factor }
+    }
+    /// Divides both components by an `f64` factor: `v / 2.0`.
+    + fn divide_f64(factor: f64) Vector2 $div {
+        return this.divide_scalar(factor.to(f32))
+    }
+    /// Divides both components by an integer factor: `v / 2`.
+    + fn divide_int(factor: int) Vector2 $div {
+        return this.divide_scalar(factor.to(f32))
+    }
+    /// Divides the components pairwise: `a / b`.
+    + fn divide(other: Vector2) Vector2 $div {
+        return Vector2{ x: this.x / other.x, y: this.y / other.y }
+    }
+    /// Exact component equality: `a == b`.
+    + fn equals(other: Vector2) bool $eq {
+        return this.x == other.x && this.y == other.y
     }
     /// The vector pointing the other way.
     + fn negate() Vector2 {
         return Vector2{ x: -this.x, y: -this.y }
     }
+    /// Component-wise reciprocal `(1/x, 1/y)`.
+    + fn invert() Vector2 {
+        return Vector2{ x: 1.0 / this.x, y: 1.0 / this.y }
+    }
     /// The dot product.
     + fn dot(other: Vector2) f32 {
         return this.x * other.x + this.y * other.y
+    }
+    /// The 2D scalar cross product (`x * other.y - y * other.x`).
+    + fn cross(other: Vector2) f32 {
+        return this.x * other.y - this.y * other.x
+    }
+    /// Perpendicular vector rotated 90 degrees counter-clockwise `(-y, x)`.
+    + fn perp() Vector2 {
+        return Vector2{ x: -this.y, y: this.x }
     }
     /// The length.
     + fn length() f32 {
@@ -87,12 +147,40 @@ extend Vector2 {
             y: f32_clamp(this.y, min.y, max.y)
         }
     }
+    /// Clamps the magnitude of this vector between `min` and `max`.
+    + fn clamp_length(min: f32, max: f32) Vector2 {
+        let len_sq = this.length_sqr()
+        if len_sq == 0 : return this[0]
+        let len = math.sqrt(len_sq).to(f32)
+        let scale: f32 = 1.0
+        if len < min : scale = min / len
+        else if len > max : scale = max / len
+        return this.scale(scale)
+    }
     /// Reflects this vector across a unit `normal`.
     + fn reflect(normal: Vector2) Vector2 {
         let d = this.dot(normal)
         return Vector2{
             x: this.x - 2 * normal.x * d
             y: this.y - 2 * normal.y * d
+        }
+    }
+    /// Computes the refracted direction for incident unit vector, unit `normal`, and refractive index ratio `r`.
+    + fn refract(normal: Vector2, r: f32) Vector2 {
+        let dot = this.dot(normal)
+        let d = 1.0 - r * r * (1.0 - dot * dot)
+        if d < 0 : return Vector2{}
+        let s = math.sqrt(d).to(f32)
+        return Vector2{
+            x: r * this.x - (r * dot + s) * normal.x
+            y: r * this.y - (r * dot + s) * normal.y
+        }
+    }
+    /// Transforms this 2D point by a 4x4 matrix (with `z = 0, w = 1`).
+    + fn transform(mat: Matrix) Vector2 {
+        return Vector2{
+            x: mat.m0 * this.x + mat.m4 * this.y + mat.m12
+            y: mat.m1 * this.x + mat.m5 * this.y + mat.m13
         }
     }
     /// Component-wise minimum of two vectors.
@@ -123,6 +211,10 @@ extend Vector2 {
         let det = this.x * other.y - this.y * other.x
         return math.atan2(det, dot).to(f32)
     }
+    /// Angle in radians of the line from this point to `end` (matching raymath's `Vector2LineAngle`).
+    + fn line_angle(end: Vector2) f32 {
+        return -math.atan2((end.y - this.y).to(f64), (end.x - this.x).to(f64)).to(f32)
+    }
     /// True when both components are within `epsilon` (scaled for magnitude).
     + fn almost_equals(other: Vector2, epsilon: f32 (0.000001)) bool {
         return f32_almost_equals(this.x, other.x, epsilon) && f32_almost_equals(this.y, other.y, epsilon)
@@ -130,6 +222,18 @@ extend Vector2 {
 }
 
 extend Vector3 {
+    /// Zero vector `(0, 0, 0)`.
+    + static fn zero() Vector3 {
+        return Vector3{ x: 0, y: 0, z: 0 }
+    }
+    /// Unit ones vector `(1, 1, 1)`.
+    + static fn one() Vector3 {
+        return Vector3{ x: 1, y: 1, z: 1 }
+    }
+    /// Constructs a `Vector3` from `x`, `y`, and `z`.
+    + static fn new(x: f32, y: f32, z: f32) Vector3 {
+        return Vector3{ x: x, y: y, z: z }
+    }
     /// Adds the components: `a + b`.
     + fn add(other: Vector3) Vector3 $add {
         return Vector3{ x: this.x + other.x, y: this.y + other.y, z: this.z + other.z }
@@ -138,17 +242,49 @@ extend Vector3 {
     + fn sub(other: Vector3) Vector3 $sub {
         return Vector3{ x: this.x - other.x, y: this.y - other.y, z: this.z - other.z }
     }
-    /// Multiplies every component by `factor`.
-    + fn scale(factor: f32) Vector3 {
+    /// Multiplies every component by `factor`: `v * s`.
+    + fn scale(factor: f32) Vector3 $mul {
         return Vector3{ x: this.x * factor, y: this.y * factor, z: this.z * factor }
     }
-    /// Multiplies the components pairwise.
-    + fn multiply(other: Vector3) Vector3 {
+    /// Multiplies every component by an `f64` factor: `v * 2.0`.
+    + fn scale_f64(factor: f64) Vector3 $mul {
+        return this.scale(factor.to(f32))
+    }
+    /// Multiplies every component by an integer factor: `v * 2`.
+    + fn scale_int(factor: int) Vector3 $mul {
+        return this.scale(factor.to(f32))
+    }
+    /// Multiplies the components pairwise: `a * b`.
+    + fn multiply(other: Vector3) Vector3 $mul {
         return Vector3{ x: this.x * other.x, y: this.y * other.y, z: this.z * other.z }
+    }
+    /// Divides every component by `factor`: `v / s`.
+    + fn divide_scalar(factor: f32) Vector3 $div {
+        return Vector3{ x: this.x / factor, y: this.y / factor, z: this.z / factor }
+    }
+    /// Divides every component by an `f64` factor: `v / 2.0`.
+    + fn divide_f64(factor: f64) Vector3 $div {
+        return this.divide_scalar(factor.to(f32))
+    }
+    /// Divides every component by an integer factor: `v / 2`.
+    + fn divide_int(factor: int) Vector3 $div {
+        return this.divide_scalar(factor.to(f32))
+    }
+    /// Divides the components pairwise: `a / b`.
+    + fn divide(other: Vector3) Vector3 $div {
+        return Vector3{ x: this.x / other.x, y: this.y / other.y, z: this.z / other.z }
+    }
+    /// Exact component equality: `a == b`.
+    + fn equals(other: Vector3) bool $eq {
+        return this.x == other.x && this.y == other.y && this.z == other.z
     }
     /// The vector pointing the other way.
     + fn negate() Vector3 {
         return Vector3{ x: -this.x, y: -this.y, z: -this.z }
+    }
+    /// Component-wise reciprocal `(1/x, 1/y, 1/z)`.
+    + fn invert() Vector3 {
+        return Vector3{ x: 1.0 / this.x, y: 1.0 / this.y, z: 1.0 / this.z }
     }
     /// The dot product.
     + fn dot(other: Vector3) f32 {
@@ -161,6 +297,19 @@ extend Vector3 {
             y: this.z * other.x - this.x * other.z
             z: this.x * other.y - this.y * other.x
         }
+    }
+    /// Returns a vector perpendicular to this one.
+    + fn perpendicular() Vector3 {
+        let ax = math.abs(this.x.to(f64))
+        let ay = math.abs(this.y.to(f64))
+        let az = math.abs(this.z.to(f64))
+        let cardinal = Vector3{ x: 1 }
+        if ay < ax && ay <= az {
+            cardinal = Vector3{ y: 1 }
+        } else if az < ax && az < ay {
+            cardinal = Vector3{ z: 1 }
+        }
+        return this.cross(cardinal)
     }
     /// The length.
     + fn length() f32 {
@@ -184,12 +333,36 @@ extend Vector3 {
         if length == 0 : return this[0]
         return this.scale(1 / length)
     }
+    /// Projection of this vector onto `onto`. Returns zero if `onto` is zero.
+    + fn project(onto: Vector3) Vector3 {
+        let denom = onto.length_sqr()
+        if denom == 0 : return Vector3{}
+        return onto.scale(this.dot(onto) / denom)
+    }
+    /// Rejection of this vector from `from` (component perpendicular to `from`).
+    + fn reject(from: Vector3) Vector3 {
+        return this[0] - this.project(from)
+    }
     /// The point `amount` of the way to `to`: 0 gives this vector, 1 gives `to`.
     + fn lerp(to: Vector3, amount: f32) Vector3 {
         return Vector3{
             x: this.x + amount * (to.x - this.x)
             y: this.y + amount * (to.y - this.y)
             z: this.z + amount * (to.z - this.z)
+        }
+    }
+    /// Cubic Hermite interpolation between this point and `v2` with tangents `tangent1` and `tangent2`.
+    + fn cubic_hermite(tangent1: Vector3, v2: Vector3, tangent2: Vector3, amount: f32) Vector3 {
+        let t2 = amount * amount
+        let t3 = t2 * amount
+        let h00 = 2 * t3 - 3 * t2 + 1
+        let h10 = t3 - 2 * t2 + amount
+        let h01 = -2 * t3 + 3 * t2
+        let h11 = t3 - t2
+        return Vector3{
+            x: h00 * this.x + h10 * tangent1.x + h01 * v2.x + h11 * tangent2.x
+            y: h00 * this.y + h10 * tangent1.y + h01 * v2.y + h11 * tangent2.y
+            z: h00 * this.z + h10 * tangent1.z + h01 * v2.z + h11 * tangent2.z
         }
     }
     /// Clamps each component between `min` and `max`.
@@ -200,6 +373,16 @@ extend Vector3 {
             z: f32_clamp(this.z, min.z, max.z)
         }
     }
+    /// Clamps the magnitude of this vector between `min` and `max`.
+    + fn clamp_length(min: f32, max: f32) Vector3 {
+        let len_sq = this.length_sqr()
+        if len_sq == 0 : return this[0]
+        let len = math.sqrt(len_sq).to(f32)
+        let scale: f32 = 1.0
+        if len < min : scale = min / len
+        else if len > max : scale = max / len
+        return this.scale(scale)
+    }
     /// Reflects this vector across a unit `normal`.
     + fn reflect(normal: Vector3) Vector3 {
         let d = this.dot(normal)
@@ -208,6 +391,41 @@ extend Vector3 {
             y: this.y - 2 * normal.y * d
             z: this.z - 2 * normal.z * d
         }
+    }
+    /// Computes the refracted direction for incident unit vector, unit `normal`, and refractive index ratio `r`.
+    + fn refract(normal: Vector3, r: f32) Vector3 {
+        let dot = this.dot(normal)
+        let d = 1.0 - r * r * (1.0 - dot * dot)
+        if d < 0 : return Vector3{}
+        let s = math.sqrt(d).to(f32)
+        return Vector3{
+            x: r * this.x - (r * dot + s) * normal.x
+            y: r * this.y - (r * dot + s) * normal.y
+            z: r * this.z - (r * dot + s) * normal.z
+        }
+    }
+    /// Computes barycentric coordinates `(u, v, w)` for this point relative to triangle `(a, b, c)`.
+    + fn barycenter(a: Vector3, b: Vector3, c: Vector3) Vector3 {
+        let v0 = b - a
+        let v1 = c - a
+        let v2 = this[0] - a
+        let d00 = v0.dot(v0)
+        let d01 = v0.dot(v1)
+        let d11 = v1.dot(v1)
+        let d20 = v2.dot(v0)
+        let d21 = v2.dot(v1)
+        let denom = d00 * d11 - d01 * d01
+        if denom == 0 : return Vector3{}
+        let v = (d11 * d20 - d01 * d21) / denom
+        let w = (d00 * d21 - d01 * d20) / denom
+        return Vector3{ x: 1.0 - (w + v), y: v, z: w }
+    }
+    /// Projects this point from normalized device coordinates back into object/world space.
+    + fn unproject(projection: Matrix, view: Matrix) Vector3 {
+        let inv = view.multiply(projection).invert()
+        let q = Quaternion{ x: this.x, y: this.y, z: this.z, w: 1.0 }.transform(inv)
+        if q.w == 0 : return Vector3{}
+        return Vector3{ x: q.x / q.w, y: q.y / q.w, z: q.z / q.w }
     }
     /// Component-wise minimum of two vectors.
     + fn min(other: Vector3) Vector3 {
@@ -271,6 +489,18 @@ extend Vector3 {
 }
 
 extend Vector4 {
+    /// Zero vector `(0, 0, 0, 0)`.
+    + static fn zero() Vector4 {
+        return Vector4{ x: 0, y: 0, z: 0, w: 0 }
+    }
+    /// Unit ones vector `(1, 1, 1, 1)`.
+    + static fn one() Vector4 {
+        return Vector4{ x: 1, y: 1, z: 1, w: 1 }
+    }
+    /// Constructs a `Vector4` from `x`, `y`, `z`, and `w`.
+    + static fn new(x: f32, y: f32, z: f32, w: f32) Vector4 {
+        return Vector4{ x: x, y: y, z: z, w: w }
+    }
     /// Adds the components: `a + b`.
     + fn add(other: Vector4) Vector4 $add {
         return Vector4{ x: this.x + other.x, y: this.y + other.y, z: this.z + other.z, w: this.w + other.w }
@@ -279,9 +509,41 @@ extend Vector4 {
     + fn sub(other: Vector4) Vector4 $sub {
         return Vector4{ x: this.x - other.x, y: this.y - other.y, z: this.z - other.z, w: this.w - other.w }
     }
-    /// Multiplies every component by `factor`.
-    + fn scale(factor: f32) Vector4 {
+    /// Multiplies every component by `factor`: `v * s`.
+    + fn scale(factor: f32) Vector4 $mul {
         return Vector4{ x: this.x * factor, y: this.y * factor, z: this.z * factor, w: this.w * factor }
+    }
+    /// Multiplies every component by an `f64` factor: `v * 2.0`.
+    + fn scale_f64(factor: f64) Vector4 $mul {
+        return this.scale(factor.to(f32))
+    }
+    /// Multiplies every component by an integer factor: `v * 2`.
+    + fn scale_int(factor: int) Vector4 $mul {
+        return this.scale(factor.to(f32))
+    }
+    /// Divides every component by `factor`: `v / s`.
+    + fn divide_scalar(factor: f32) Vector4 $div {
+        return Vector4{ x: this.x / factor, y: this.y / factor, z: this.z / factor, w: this.w / factor }
+    }
+    /// Divides every component by an `f64` factor: `v / 2.0`.
+    + fn divide_f64(factor: f64) Vector4 $div {
+        return this.divide_scalar(factor.to(f32))
+    }
+    /// Divides every component by an integer factor: `v / 2`.
+    + fn divide_int(factor: int) Vector4 $div {
+        return this.divide_scalar(factor.to(f32))
+    }
+    /// Divides the components pairwise: `a / b`.
+    + fn divide(other: Vector4) Vector4 $div {
+        return Vector4{ x: this.x / other.x, y: this.y / other.y, z: this.z / other.z, w: this.w / other.w }
+    }
+    /// Exact component equality: `a == b`.
+    + fn equals(other: Vector4) bool $eq {
+        return this.x == other.x && this.y == other.y && this.z == other.z && this.w == other.w
+    }
+    /// Negates all four components.
+    + fn negate() Vector4 {
+        return Vector4{ x: -this.x, y: -this.y, z: -this.z, w: -this.w }
     }
     /// The dot product.
     + fn dot(other: Vector4) f32 {
@@ -295,11 +557,64 @@ extend Vector4 {
     + fn length() f32 {
         return math.sqrt(this.length_sqr()).to(f32)
     }
+    /// Distance between two `Vector4` values.
+    + fn distance(other: Vector4) f32 {
+        return (this - other).length()
+    }
+    /// Squared distance between two `Vector4` values.
+    + fn distance_sqr(other: Vector4) f32 {
+        return (this - other).length_sqr()
+    }
     /// Normalizes the vector or quaternion; a zero vector stays zero.
     + fn normalize() Vector4 {
         let length = this.length()
         if length == 0 : return this[0]
         return this.scale(1 / length)
+    }
+    /// Component-wise minimum of two vectors.
+    + fn min(other: Vector4) Vector4 {
+        return Vector4{
+            x: f32_min(this.x, other.x)
+            y: f32_min(this.y, other.y)
+            z: f32_min(this.z, other.z)
+            w: f32_min(this.w, other.w)
+        }
+    }
+    /// Component-wise maximum of two vectors.
+    + fn max(other: Vector4) Vector4 {
+        return Vector4{
+            x: f32_max(this.x, other.x)
+            y: f32_max(this.y, other.y)
+            z: f32_max(this.z, other.z)
+            w: f32_max(this.w, other.w)
+        }
+    }
+    /// Clamps each component between `min` and `max`.
+    + fn clamp(min: Vector4, max: Vector4) Vector4 {
+        return Vector4{
+            x: f32_clamp(this.x, min.x, max.x)
+            y: f32_clamp(this.y, min.y, max.y)
+            z: f32_clamp(this.z, min.z, max.z)
+            w: f32_clamp(this.w, min.w, max.w)
+        }
+    }
+    /// Moves this vector towards `target` by at most `max_distance`.
+    + fn move_towards(target: Vector4, max_distance: f32) Vector4 {
+        let dx = target.x - this.x
+        let dy = target.y - this.y
+        let dz = target.z - this.z
+        let dw = target.w - this.w
+        let dist_sqr = dx * dx + dy * dy + dz * dz + dw * dw
+        if dist_sqr == 0 || (max_distance >= 0 && dist_sqr <= max_distance * max_distance) {
+            return target
+        }
+        let dist = math.sqrt(dist_sqr).to(f32)
+        return Vector4{
+            x: this.x + dx / dist * max_distance
+            y: this.y + dy / dist * max_distance
+            z: this.z + dz / dist * max_distance
+            w: this.w + dw / dist * max_distance
+        }
     }
     /// Linearly interpolates towards `to` by `amount`.
     + fn lerp(to: Vector4, amount: f32) Vector4 {
@@ -339,6 +654,37 @@ extend Vector4 {
             z: axis.z * inv * s
             w: c
         }.normalize()
+    }
+    /// Extracts the rotation axis and angle (in radians) of this quaternion.
+    + fn to_axis_angle() AxisAngle {
+        let q = this[0]
+        if math.abs(q.w.to(f64)) > 1.0 : q = q.normalize()
+        let angle = 2.0 * math.acos(f32_clamp(q.w, -1.0, 1.0)).to(f32)
+        let den = math.sqrt(f32_max(0.0, 1.0 - q.w * q.w)).to(f32)
+        if den > 0.000001 {
+            return AxisAngle{
+                axis: Vector3{ x: q.x / den, y: q.y / den, z: q.z / den }
+                angle: angle
+            }
+        }
+        return AxisAngle{ axis: Vector3{ x: 1 }, angle: angle }
+    }
+    /// Builds the shortest-arc unit quaternion rotating direction `from` onto `to`.
+    /// Returns identity if either vector is zero.
+    + static fn from_vector3_to_vector3(from: Vector3, to: Vector3) Quaternion {
+        let from_len = from.length()
+        let to_len = to.length()
+        if from_len == 0 || to_len == 0 : return Quaternion.identity()
+        let a = from.scale(1.0 / from_len)
+        let b = to.scale(1.0 / to_len)
+        let cos_theta = a.dot(b)
+        if cos_theta < -0.999999 {
+            let perp = a.perpendicular().normalize()
+            return Quaternion{ x: perp.x, y: perp.y, z: perp.z, w: 0 }
+        }
+        let cross = a.cross(b)
+        let q = Quaternion{ x: cross.x, y: cross.y, z: cross.z, w: 1.0 + cos_theta }
+        return q.normalize()
     }
     /// Builds a quaternion from Euler angles in radians (ZYX rotation order, matching raymath).
     + static fn from_euler(pitch: f32, yaw: f32, roll: f32) Quaternion {
@@ -446,7 +792,7 @@ extend Vector4 {
         }
     }
     /// Hamilton product of two quaternions (`this * other`).
-    + fn multiply(other: Quaternion) Quaternion {
+    + fn multiply(other: Quaternion) Quaternion $mul {
         let ax = this.x
         let ay = this.y
         let az = this.z
@@ -462,6 +808,10 @@ extend Vector4 {
             w: aw * bw - ax * bx - ay * by - az * bz
         }
     }
+    /// Conjugate quaternion `(-x, -y, -z, w)`. Equals the inverse for unit quaternions.
+    + fn conjugate() Quaternion {
+        return Quaternion{ x: -this.x, y: -this.y, z: -this.z, w: this.w }
+    }
     /// The inverse quaternion; returns a zero quaternion unchanged.
     + fn invert() Quaternion {
         let len_sq = this.length_sqr()
@@ -472,6 +822,15 @@ extend Vector4 {
             y: -this.y * inv
             z: -this.z * inv
             w: this.w * inv
+        }
+    }
+    /// Transforms this 4D vector / quaternion by a 4x4 matrix.
+    + fn transform(mat: Matrix) Quaternion {
+        return Quaternion{
+            x: mat.m0 * this.x + mat.m4 * this.y + mat.m8 * this.z + mat.m12 * this.w
+            y: mat.m1 * this.x + mat.m5 * this.y + mat.m9 * this.z + mat.m13 * this.w
+            z: mat.m2 * this.x + mat.m6 * this.y + mat.m10 * this.z + mat.m14 * this.w
+            w: mat.m3 * this.x + mat.m7 * this.y + mat.m11 * this.z + mat.m15 * this.w
         }
     }
     /// Normalized linear interpolation between two quaternions.
@@ -508,6 +867,16 @@ extend Vector4 {
             w: q1.w * ratio_a + q2.w * ratio_b
         }
     }
+    /// Cubic Hermite spline interpolation between two quaternions (matching glTF 2.0 and raymath).
+    + fn cubic_hermite_spline(out_tangent1: Quaternion, q2: Quaternion, in_tangent2: Quaternion, t: f32) Quaternion {
+        let t2 = t * t
+        let t3 = t2 * t
+        let h00 = 2 * t3 - 3 * t2 + 1
+        let h10 = t3 - 2 * t2 + t
+        let h01 = -2 * t3 + 3 * t2
+        let h11 = t3 - t2
+        return (this.scale(h00) + out_tangent1.scale(h10) + q2.scale(h01) + in_tangent2.scale(h11)).normalize()
+    }
     /// Rotates `v` by this unit quaternion.
     + fn rotate_vector3(v: Vector3) Vector3 {
         let qx = this.x
@@ -533,6 +902,10 @@ extend Matrix {
     }
     /// Scales each axis.
     + static fn scaling(x: f32, y: f32, z: f32) Matrix {
+        return Matrix{ m0: x, m5: y, m10: z, m15: 1 }
+    }
+    /// Scales each axis (alias for `scaling`).
+    + static fn scale(x: f32, y: f32, z: f32) Matrix {
         return Matrix{ m0: x, m5: y, m10: z, m15: 1 }
     }
     /// Rotates `angle` radians around `axis`. Returns identity if `axis` is zero.
@@ -576,6 +949,66 @@ extend Matrix {
         let s = math.sin(angle).to(f32)
         return Matrix{ m0: c, m1: s, m4: -s, m5: c, m10: 1, m15: 1 }
     }
+    /// Builds an XYZ Euler rotation matrix (`angle` in radians, matching raymath's `MatrixRotateXYZ`).
+    + static fn rotate_xyz(angle: Vector3) Matrix {
+        let cosz = math.cos(-angle.z).to(f32)
+        let sinz = math.sin(-angle.z).to(f32)
+        let cosy = math.cos(-angle.y).to(f32)
+        let siny = math.sin(-angle.y).to(f32)
+        let cosx = math.cos(-angle.x).to(f32)
+        let sinx = math.sin(-angle.x).to(f32)
+        return Matrix{
+            m0: cosz * cosy, m4: sinz * cosy, m8: -siny, m12: 0
+            m1: cosz * siny * sinx - sinz * cosx, m5: sinz * siny * sinx + cosz * cosx, m9: cosy * sinx, m13: 0
+            m2: cosz * siny * cosx + sinz * sinx, m6: sinz * siny * cosx - cosz * sinx, m10: cosy * cosx, m14: 0
+            m3: 0, m7: 0, m11: 0, m15: 1
+        }
+    }
+    /// Builds a ZYX Euler rotation matrix (`angle` in radians, matching raymath's `MatrixRotateZYX`).
+    + static fn rotate_zyx(angle: Vector3) Matrix {
+        let cz = math.cos(angle.z).to(f32)
+        let sz = math.sin(angle.z).to(f32)
+        let cy = math.cos(angle.y).to(f32)
+        let sy = math.sin(angle.y).to(f32)
+        let cx = math.cos(angle.x).to(f32)
+        let sx = math.sin(angle.x).to(f32)
+        return Matrix{
+            m0: cz * cy, m4: cz * sy * sx - cx * sz, m8: sz * sx + cz * cx * sy, m12: 0
+            m1: cy * sz, m5: cz * cx + sz * sy * sx, m9: cx * sz * sy - cz * sx, m13: 0
+            m2: -sy, m6: cy * sx, m10: cy * cx, m14: 0
+            m3: 0, m7: 0, m11: 0, m15: 1
+        }
+    }
+    /// Composes a TRS transform matrix from `translation`, `rotation`, and `scale`.
+    + static fn compose(translation: Vector3, rotation: Quaternion, scale: Vector3) Matrix {
+        let right = rotation.rotate_vector3(Vector3{ x: scale.x })
+        let up = rotation.rotate_vector3(Vector3{ y: scale.y })
+        let forward = rotation.rotate_vector3(Vector3{ z: scale.z })
+        return Matrix{
+            m0: right.x, m4: up.x, m8: forward.x, m12: translation.x
+            m1: right.y, m5: up.y, m9: forward.y, m13: translation.y
+            m2: right.z, m6: up.z, m10: forward.z, m14: translation.z
+            m3: 0, m7: 0, m11: 0, m15: 1
+        }
+    }
+    /// Builds a perspective frustum projection matrix.
+    + static fn frustum(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) Matrix {
+        let rl = (right - left).to(f32)
+        let tb = (top - bottom).to(f32)
+        let fn_diff = (far - near).to(f32)
+        if rl == 0 || tb == 0 || fn_diff == 0 : return Matrix{}
+        let n = near.to(f32)
+        let f = far.to(f32)
+        return Matrix{
+            m0: (n * 2.0) / rl
+            m5: (n * 2.0) / tb
+            m8: (right.to(f32) + left.to(f32)) / rl
+            m9: (top.to(f32) + bottom.to(f32)) / tb
+            m10: -(f + n) / fn_diff
+            m11: -1.0
+            m14: -(f * n * 2.0) / fn_diff
+        }
+    }
     /// Builds a right-handed view matrix looking from `eye` towards `target` with up direction `up`.
     + static fn look_at(eye: Vector3, target: Vector3, up: Vector3) Matrix {
         let vz = (eye - target).normalize()
@@ -594,19 +1027,7 @@ extend Matrix {
         let bottom = -top
         let right = top * aspect.to(f64)
         let left = -right
-        let rl = (right - left).to(f32)
-        let tb = (top - bottom).to(f32)
-        let fn_diff = far - near
-        if rl == 0 || tb == 0 || fn_diff == 0 : return Matrix{}
-        return Matrix{
-            m0: (near * 2.0) / rl
-            m5: (near * 2.0) / tb
-            m8: (right.to(f32) + left.to(f32)) / rl
-            m9: (top.to(f32) + bottom.to(f32)) / tb
-            m10: -(far + near) / fn_diff
-            m11: -1.0
-            m14: -(far * near * 2.0) / fn_diff
-        }
+        return Matrix.frustum(left, right, bottom, top, near.to(f64), far.to(f64))
     }
     /// Builds an orthographic projection matrix.
     + static fn ortho(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) Matrix {
@@ -622,6 +1043,123 @@ extend Matrix {
             m13: -(top + bottom) / tb
             m14: -(far + near) / fn_diff
             m15: 1.0
+        }
+    }
+    /// Element-wise matrix addition: `a + b`.
+    + fn add(other: Matrix) Matrix $add {
+        return Matrix{
+            m0: this.m0 + other.m0, m4: this.m4 + other.m4, m8: this.m8 + other.m8, m12: this.m12 + other.m12
+            m1: this.m1 + other.m1, m5: this.m5 + other.m5, m9: this.m9 + other.m9, m13: this.m13 + other.m13
+            m2: this.m2 + other.m2, m6: this.m6 + other.m6, m10: this.m10 + other.m10, m14: this.m14 + other.m14
+            m3: this.m3 + other.m3, m7: this.m7 + other.m7, m11: this.m11 + other.m11, m15: this.m15 + other.m15
+        }
+    }
+    /// Element-wise matrix subtraction: `a - b`.
+    + fn sub(other: Matrix) Matrix $sub {
+        return Matrix{
+            m0: this.m0 - other.m0, m4: this.m4 - other.m4, m8: this.m8 - other.m8, m12: this.m12 - other.m12
+            m1: this.m1 - other.m1, m5: this.m5 - other.m5, m9: this.m9 - other.m9, m13: this.m13 - other.m13
+            m2: this.m2 - other.m2, m6: this.m6 - other.m6, m10: this.m10 - other.m10, m14: this.m14 - other.m14
+            m3: this.m3 - other.m3, m7: this.m7 - other.m7, m11: this.m11 - other.m11, m15: this.m15 - other.m15
+        }
+    }
+    /// Exact element-wise equality: `a == b`.
+    + fn equals(other: Matrix) bool $eq {
+        return this.m0 == other.m0 && this.m1 == other.m1 && this.m2 == other.m2 && this.m3 == other.m3 &&
+            this.m4 == other.m4 && this.m5 == other.m5 && this.m6 == other.m6 && this.m7 == other.m7 &&
+            this.m8 == other.m8 && this.m9 == other.m9 && this.m10 == other.m10 && this.m11 == other.m11 &&
+            this.m12 == other.m12 && this.m13 == other.m13 && this.m14 == other.m14 && this.m15 == other.m15
+    }
+    /// True when all 16 entries are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Matrix, epsilon: f32 (0.000001)) bool {
+        return f32_almost_equals(this.m0, other.m0, epsilon) &&
+            f32_almost_equals(this.m1, other.m1, epsilon) &&
+            f32_almost_equals(this.m2, other.m2, epsilon) &&
+            f32_almost_equals(this.m3, other.m3, epsilon) &&
+            f32_almost_equals(this.m4, other.m4, epsilon) &&
+            f32_almost_equals(this.m5, other.m5, epsilon) &&
+            f32_almost_equals(this.m6, other.m6, epsilon) &&
+            f32_almost_equals(this.m7, other.m7, epsilon) &&
+            f32_almost_equals(this.m8, other.m8, epsilon) &&
+            f32_almost_equals(this.m9, other.m9, epsilon) &&
+            f32_almost_equals(this.m10, other.m10, epsilon) &&
+            f32_almost_equals(this.m11, other.m11, epsilon) &&
+            f32_almost_equals(this.m12, other.m12, epsilon) &&
+            f32_almost_equals(this.m13, other.m13, epsilon) &&
+            f32_almost_equals(this.m14, other.m14, epsilon) &&
+            f32_almost_equals(this.m15, other.m15, epsilon)
+    }
+    /// Returns the sum of the diagonal entries (`m0 + m5 + m10 + m15`).
+    + fn trace() f32 {
+        return this.m0 + this.m5 + this.m10 + this.m15
+    }
+    /// Returns the 16 entries in OpenGL column-major order (`m0, m1, m2, m3, m4, ...`).
+    + fn to_float16() [f32 x 16] {
+        return [f32 x 16]{
+            this.m0, this.m1, this.m2, this.m3,
+            this.m4, this.m5, this.m6, this.m7,
+            this.m8, this.m9, this.m10, this.m11,
+            this.m12, this.m13, this.m14, this.m15
+        }
+    }
+    /// Decomposes this affine transform matrix into translation, rotation, and scale.
+    + fn decompose() Transform {
+        let eps: f32 = 0.000000001
+        let translation = Vector3{ x: this.m12, y: this.m13, z: this.m14 }
+
+        let c0 = Vector3{ x: this.m0, y: this.m1, z: this.m2 }
+        let c1 = Vector3{ x: this.m4, y: this.m5, z: this.m6 }
+        let c2 = Vector3{ x: this.m8, y: this.m9, z: this.m10 }
+
+        let stabilizer = eps
+        stabilizer = f32_max(stabilizer, math.abs(c0.x.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c0.y.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c0.z.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c1.x.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c1.y.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c1.z.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c2.x.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c2.y.to(f64)).to(f32))
+        stabilizer = f32_max(stabilizer, math.abs(c2.z.to(f64)).to(f32))
+
+        let inv_stab = 1.0 / stabilizer
+        c0 = c0.scale(inv_stab)
+        c1 = c1.scale(inv_stab)
+        c2 = c2.scale(inv_stab)
+
+        let sx = c0.length()
+        if sx > eps : c0 = c0.scale(1.0 / sx)
+
+        let shear_xy = c0.dot(c1)
+        c1 = c1 - c0.scale(shear_xy)
+        let sy = c1.length()
+        if sy > eps : c1 = c1.scale(1.0 / sy)
+
+        let shear_xz = c0.dot(c2)
+        c2 = c2 - c0.scale(shear_xz)
+        let shear_yz = c1.dot(c2)
+        c2 = c2 - c1.scale(shear_yz)
+        let sz = c2.length()
+        if sz > eps : c2 = c2.scale(1.0 / sz)
+
+        let scl = Vector3{ x: sx, y: sy, z: sz }
+        if c0.dot(c1.cross(c2)) < 0 {
+            scl = scl.negate()
+            c0 = c0.negate()
+            c1 = c1.negate()
+            c2 = c2.negate()
+        }
+
+        let rot_mat = Matrix{
+            m0: c0.x, m4: c1.x, m8: c2.x, m12: 0
+            m1: c0.y, m5: c1.y, m9: c2.y, m13: 0
+            m2: c0.z, m6: c1.z, m10: c2.z, m14: 0
+            m3: 0, m7: 0, m11: 0, m15: 1
+        }
+        return Transform{
+            translation: translation
+            rotation: Quaternion.from_matrix(rot_mat)
+            scale: scl.scale(stabilizer)
         }
     }
     /// Returns the transposed matrix.
@@ -712,8 +1250,8 @@ extend Matrix {
             m15: (a20 * b03 - a21 * b01 + a22 * b00) * inv
         }
     }
-    /// This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`.
-    + fn multiply(then: Matrix) Matrix {
+    /// This transform followed by `then`, like raymath's `MatrixMultiply(this, then)`: `a * b`.
+    + fn multiply(then: Matrix) Matrix $mul {
         let l = this[0]
         let r = then
         return Matrix{
@@ -737,7 +1275,49 @@ extend Matrix {
     }
 }
 
+extend Transform {
+    /// Identity transform (zero translation, identity rotation, unit scale).
+    + static fn identity() Transform {
+        return Transform{
+            translation: Vector3.zero()
+            rotation: Quaternion.identity()
+            scale: Vector3.one()
+        }
+    }
+    /// Exact equality: `a == b`.
+    + fn equals(other: Transform) bool $eq {
+        return this.translation == other.translation && this.rotation == other.rotation && this.scale == other.scale
+    }
+    /// Converts this TRS transform into a 4x4 matrix.
+    + fn to_matrix() Matrix {
+        return Matrix.compose(this.translation, this.rotation, this.scale)
+    }
+    /// Interpolates translation and scale linearly and rotation spherically towards `to`.
+    + fn lerp(to: Transform, amount: f32) Transform {
+        return Transform{
+            translation: this.translation.lerp(to.translation, amount)
+            rotation: this.rotation.slerp(to.rotation, amount)
+            scale: this.scale.lerp(to.scale, amount)
+        }
+    }
+}
+
 extend Rectangle {
+    /// Constructs a `Rectangle` from position and size.
+    + static fn new(x: f32, y: f32, width: f32, height: f32) Rectangle {
+        return Rectangle{ x: x, y: y, width: width, height: height }
+    }
+    /// Exact component equality: `a == b`.
+    + fn equals(other: Rectangle) bool $eq {
+        return this.x == other.x && this.y == other.y && this.width == other.width && this.height == other.height
+    }
+    /// True when all components are within `epsilon` (scaled for magnitude).
+    + fn almost_equals(other: Rectangle, epsilon: f32 (0.000001)) bool {
+        return f32_almost_equals(this.x, other.x, epsilon) &&
+            f32_almost_equals(this.y, other.y, epsilon) &&
+            f32_almost_equals(this.width, other.width, epsilon) &&
+            f32_almost_equals(this.height, other.height, epsilon)
+    }
     /// True when `point` lies inside this rectangle.
     + fn contains(point: Vector2) bool {
         return check_collision_point_rec(point, this[0])
@@ -746,9 +1326,21 @@ extend Rectangle {
     + fn overlaps(other: Rectangle) bool {
         return check_collision_recs(this[0], other)
     }
+    /// True when this rectangle overlaps a circle.
+    + fn overlaps_circle(center: Vector2, radius: f32) bool {
+        return check_collision_circle_rec(center, radius, this[0])
+    }
     /// Returns the overlapping sub-rectangle between this rectangle and `other` (zero-sized if none).
     + fn intersection(other: Rectangle) Rectangle {
         return get_collision_rec(this[0], other)
+    }
+    /// Returns the smallest rectangle enclosing both this rectangle and `other`.
+    + fn union(other: Rectangle) Rectangle {
+        let min_x = f32_min(this.x, other.x)
+        let min_y = f32_min(this.y, other.y)
+        let max_x = f32_max(this.x + this.width, other.x + other.width)
+        let max_y = f32_max(this.y + this.height, other.y + other.height)
+        return Rectangle{ x: min_x, y: min_y, width: max_x - min_x, height: max_y - min_y }
     }
     /// Returns the center point of this rectangle.
     + fn center() Vector2 {
@@ -762,6 +1354,54 @@ extend Rectangle {
     + fn position() Vector2 {
         return Vector2{ x: this.x, y: this.y }
     }
+    /// Left edge (`x`).
+    + fn left() f32 {
+        return this.x
+    }
+    /// Right edge (`x + width`).
+    + fn right() f32 {
+        return this.x + this.width
+    }
+    /// Top edge (`y`).
+    + fn top() f32 {
+        return this.y
+    }
+    /// Bottom edge (`y + height`).
+    + fn bottom() f32 {
+        return this.y + this.height
+    }
+    /// Area (`width * height`).
+    + fn area() f32 {
+        return this.width * this.height
+    }
+    /// True when width or height is non-positive.
+    + fn is_empty() bool {
+        return this.width <= 0 || this.height <= 0
+    }
+    /// Grows the rectangle outward on all four sides by `amount`.
+    + fn expand(amount: f32) Rectangle {
+        return Rectangle{
+            x: this.x - amount
+            y: this.y - amount
+            width: this.width + amount * 2
+            height: this.height + amount * 2
+        }
+    }
+    /// Shrinks the rectangle inward on all four sides by `amount` (clamped at zero size).
+    + fn inset(amount: f32) Rectangle {
+        let w = this.width - amount * 2
+        let h = this.height - amount * 2
+        return Rectangle{
+            x: this.x + amount
+            y: this.y + amount
+            width: w < 0 ? 0 : w
+            height: h < 0 ? 0 : h
+        }
+    }
+    /// Translates the rectangle by `offset`.
+    + fn translate(offset: Vector2) Rectangle {
+        return Rectangle{ x: this.x + offset.x, y: this.y + offset.y, width: this.width, height: this.height }
+    }
 }
 
 extend Color {
@@ -773,12 +1413,41 @@ extend Color {
     + static fn rgba(r: u8, g: u8, b: u8, a: u8) Color {
         return Color{ r: r, g: g, b: b, a: a }
     }
+    /// Builds a color from HSV (`hue` in `[0, 360]`, `saturation` and `value` in `[0, 1]`).
+    + static fn from_hsv(hue: f32, saturation: f32, value: f32) Color {
+        return color_from_hsv(hue, saturation, value)
+    }
+    /// Builds a color from a 32-bit `0xRRGGBBAA` hexadecimal value.
+    + static fn from_hex(hex: u32) Color {
+        return get_color(hex)
+    }
+    /// Builds a color from a 24-bit `0xRRGGBB` hexadecimal value and optional `alpha` (default 255).
+    + static fn from_hex_rgb(hex: u32, alpha: u8 (255)) Color {
+        return Color{
+            r: ((hex >> 16) & 0xff).to(u8)
+            g: ((hex >> 8) & 0xff).to(u8)
+            b: (hex & 0xff).to(u8)
+            a: alpha
+        }
+    }
+    /// Builds a color from normalized RGBA floats in `[0, 1]`.
+    + static fn from_normalized(normalized: Vector4) Color {
+        return color_from_normalized(normalized)
+    }
+    /// Returns the packed `0xRRGGBBAA` hexadecimal representation.
+    + fn to_hex() u32 {
+        return color_to_int(this[0]).to(u32)
+    }
+    /// Returns this color normalized to `[0, 1]` RGBA floats.
+    + fn normalize() Vector4 {
+        return color_normalize(this[0])
+    }
     /// The same color with its alpha set: 0 is transparent, 1 opaque.
     + fn alpha(alpha: f32) Color {
         return fade(this[0], alpha)
     }
-    /// True when all four RGBA channels match `other`.
-    + fn equals(other: Color) bool {
+    /// True when all four RGBA channels match `other`: `a == b`.
+    + fn equals(other: Color) bool $eq {
         return color_is_equal(this[0], other)
     }
     /// Linearly interpolates towards `to` by `amount` (`0..1`).
@@ -789,8 +1458,406 @@ extend Color {
     + fn tint(tint: Color) Color {
         return color_tint(this[0], tint)
     }
+    /// Adjusts brightness by `factor` (`-1..1`).
+    + fn brightness(factor: f32) Color {
+        return color_brightness(this[0], factor)
+    }
+    /// Adjusts contrast by `contrast` (`-1..1`).
+    + fn contrast(contrast: f32) Color {
+        return color_contrast(this[0], contrast)
+    }
+    /// Alpha-blends `src` (multiplied by `tint`) onto this destination color.
+    + fn alpha_blend(src: Color, tint: Color (WHITE)) Color {
+        return color_alpha_blend(this[0], src, tint)
+    }
     /// Converts this color to HSV (`x` hue in `[0, 360]`, `y` saturation, `z` value in `[0, 1]`).
     + fn to_hsv() Vector3 {
         return color_to_hsv(this[0])
     }
+}
+
+extend BoundingBox {
+    /// Constructs a `BoundingBox` from `center` and full `size`.
+    + static fn from_center_size(center: Vector3, size: Vector3) BoundingBox {
+        let half = size.scale(0.5)
+        return BoundingBox{ min: center - half, max: center + half }
+    }
+    /// Exact equality: `a == b`.
+    + fn equals(other: BoundingBox) bool $eq {
+        return this.min == other.min && this.max == other.max
+    }
+    /// Center point of the box.
+    + fn center() Vector3 {
+        return (this.min + this.max).scale(0.5)
+    }
+    /// Full dimensions (`max - min`).
+    + fn size() Vector3 {
+        return this.max - this.min
+    }
+    /// Half-dimensions (`(max - min) * 0.5`).
+    + fn extents() Vector3 {
+        return (this.max - this.min).scale(0.5)
+    }
+    /// True when `point` lies inside or on the boundary of this box.
+    + fn contains_point(point: Vector3) bool {
+        return point.x >= this.min.x && point.x <= this.max.x &&
+            point.y >= this.min.y && point.y <= this.max.y &&
+            point.z >= this.min.z && point.z <= this.max.z
+    }
+    /// True when this box overlaps `other`.
+    + fn overlaps(other: BoundingBox) bool {
+        return check_collision_boxes(this[0], other)
+    }
+    /// True when this box overlaps a sphere.
+    + fn overlaps_sphere(center: Vector3, radius: f32) bool {
+        return check_collision_box_sphere(this[0], center, radius)
+    }
+    /// Returns a box expanded to include `point`.
+    + fn expand(point: Vector3) BoundingBox {
+        return BoundingBox{ min: this.min.min(point), max: this.max.max(point) }
+    }
+    /// Returns the smallest box enclosing both this box and `other`.
+    + fn merge(other: BoundingBox) BoundingBox {
+        return BoundingBox{ min: this.min.min(other.min), max: this.max.max(other.max) }
+    }
+    /// Translates the box by `offset`.
+    + fn translate(offset: Vector3) BoundingBox {
+        return BoundingBox{ min: this.min + offset, max: this.max + offset }
+    }
+    /// Transforms all 8 corners by `mat` and returns the enclosing axis-aligned box.
+    + fn transform(mat: Matrix) BoundingBox {
+        let mn = this.min
+        let mx = this.max
+        let c0 = Vector3{ x: mn.x, y: mn.y, z: mn.z }.transform(mat)
+        let box = BoundingBox{ min: c0, max: c0 }
+        box = box.expand(Vector3{ x: mx.x, y: mn.y, z: mn.z }.transform(mat))
+        box = box.expand(Vector3{ x: mn.x, y: mx.y, z: mn.z }.transform(mat))
+        box = box.expand(Vector3{ x: mx.x, y: mx.y, z: mn.z }.transform(mat))
+        box = box.expand(Vector3{ x: mn.x, y: mn.y, z: mx.z }.transform(mat))
+        box = box.expand(Vector3{ x: mx.x, y: mn.y, z: mx.z }.transform(mat))
+        box = box.expand(Vector3{ x: mn.x, y: mx.y, z: mx.z }.transform(mat))
+        box = box.expand(Vector3{ x: mx.x, y: mx.y, z: mx.z }.transform(mat))
+        return box
+    }
+}
+
+extend Ray {
+    /// Constructs a `Ray` with `position` and normalized `direction`.
+    + static fn new(position: Vector3, direction: Vector3) Ray {
+        return Ray{ position: position, direction: direction.normalize() }
+    }
+    /// Exact equality: `a == b`.
+    + fn equals(other: Ray) bool $eq {
+        return this.position == other.position && this.direction == other.direction
+    }
+    /// Returns the point along this ray at `distance` (`position + direction * distance`).
+    + fn point_at(distance: f32) Vector3 {
+        return this.position + this.direction.scale(distance)
+    }
+    /// Tests intersection against a sphere.
+    + fn hit_sphere(center: Vector3, radius: f32) RayCollision {
+        return get_ray_collision_sphere(this[0], center, radius)
+    }
+    /// Tests intersection against an axis-aligned bounding box.
+    + fn hit_box(box: BoundingBox) RayCollision {
+        return get_ray_collision_box(this[0], box)
+    }
+    /// Tests intersection against a mesh with a transform matrix.
+    + fn hit_mesh(mesh: Mesh, transform: Matrix) RayCollision {
+        return get_ray_collision_mesh(this[0], mesh, transform)
+    }
+    /// Tests intersection against a triangle.
+    + fn hit_triangle(p1: Vector3, p2: Vector3, p3: Vector3) RayCollision {
+        return get_ray_collision_triangle(this[0], p1, p2, p3)
+    }
+    /// Tests intersection against a quad.
+    + fn hit_quad(p1: Vector3, p2: Vector3, p3: Vector3, p4: Vector3) RayCollision {
+        return get_ray_collision_quad(this[0], p1, p2, p3, p4)
+    }
+    /// Tests intersection against an infinite plane defined by `plane_point` and `plane_normal`.
+    + fn hit_plane(plane_point: Vector3, plane_normal: Vector3) RayCollision {
+        let n = plane_normal.normalize()
+        let denom = n.dot(this.direction)
+        if math.abs(denom.to(f64)) < 0.000001 : return RayCollision{}
+        let t = (plane_point - this.position).dot(n) / denom
+        if t < 0 : return RayCollision{}
+        let hit_normal = denom < 0 ? n : n.negate()
+        return RayCollision{
+            hit: true
+            distance: t
+            point: this.point_at(t)
+            normal: hit_normal
+        }
+    }
+}
+
+// Scalar math, interpolation, easing, and 3D spline helpers
+
+/// Clamps `value` between `min` and `max`.
++ fn clamp(value: f32, min: f32, max: f32) f32 {
+    return f32_clamp(value, min, max)
+}
+
+/// Linearly interpolates between `start` and `end` by `amount`.
++ fn lerp(start: f32, end: f32, amount: f32) f32 {
+    return start + amount * (end - start)
+}
+
+/// Normalizes `value` within `[start, end]` into `[0, 1]`. Returns 0 when `start == end`.
++ fn inverse_lerp(start: f32, end: f32, value: f32) f32 {
+    if end == start : return 0
+    return (value - start) / (end - start)
+}
+
+/// Remaps `value` from `[in_start, in_end]` to `[out_start, out_end]`.
++ fn remap(value: f32, in_start: f32, in_end: f32, out_start: f32, out_end: f32) f32 {
+    if in_end == in_start : return out_start
+    return (value - in_start) / (in_end - in_start) * (out_end - out_start) + out_start
+}
+
+/// Wraps `value` into the cyclic range `[min, max)`.
++ fn wrap(value: f32, min: f32, max: f32) f32 {
+    let span = (max - min).to(f64)
+    if span == 0 : return min
+    let v = value.to(f64) - span * math.floor((value.to(f64) - min.to(f64)) / span)
+    return v.to(f32)
+}
+
+/// Moves `current` towards `target` by at most `max_delta`.
++ fn move_towards(current: f32, target: f32, max_delta: f32) f32 {
+    let diff = target - current
+    if math.abs(diff.to(f64)) <= max_delta.to(f64) : return target
+    return current + (diff > 0 ? max_delta : -max_delta)
+}
+
+/// Smooth Hermite interpolation between 0 and 1 for `x` in `[edge0, edge1]`.
++ fn smoothstep(edge0: f32, edge1: f32, x: f32) f32 {
+    let t = f32_clamp(inverse_lerp(edge0, edge1, x), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+}
+
+/// Ken Perlin's quintic smooth interpolation between 0 and 1 for `x` in `[edge0, edge1]`.
++ fn smootherstep(edge0: f32, edge1: f32, x: f32) f32 {
+    let t = f32_clamp(inverse_lerp(edge0, edge1, x), 0.0, 1.0)
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+/// Frame-rate independent exponential smoothing towards `target`.
+/// Larger `lambda` converges faster; `dt` is the frame delta time in seconds.
++ fn damp(current: f32, target: f32, lambda: f32, dt: f32) f32 {
+    let factor = (1.0 - math.exp((-lambda * dt).to(f64))).to(f32)
+    return lerp(current, target, factor)
+}
+
+/// Shortest signed angular difference from `from` to `to` in radians (`[-PI, PI]`).
++ fn angle_diff(from: f32, to: f32) f32 {
+    let two_pi = (PI * 2.0).to(f32)
+    let diff = wrap(to - from + PI.to(f32), 0.0, two_pi) - PI.to(f32)
+    return diff
+}
+
+/// Interpolates between two angles in radians along the shortest arc.
++ fn lerp_angle(from: f32, to: f32, amount: f32) f32 {
+    return from + angle_diff(from, to) * amount
+}
+
+// Standard easing functions (t in [0, 1])
+
+/// Linear easing.
++ fn ease_linear(t: f32) f32 {
+    return t
+}
+/// Quadratic ease-in.
++ fn ease_in_quad(t: f32) f32 {
+    return t * t
+}
+/// Quadratic ease-out.
++ fn ease_out_quad(t: f32) f32 {
+    return 1.0 - (1.0 - t) * (1.0 - t)
+}
+/// Quadratic ease-in-out.
++ fn ease_in_out_quad(t: f32) f32 {
+    if t < 0.5 : return 2.0 * t * t
+    let u = -2.0 * t + 2.0
+    return 1.0 - (u * u) * 0.5
+}
+/// Cubic ease-in.
++ fn ease_in_cubic(t: f32) f32 {
+    return t * t * t
+}
+/// Cubic ease-out.
++ fn ease_out_cubic(t: f32) f32 {
+    let u = 1.0 - t
+    return 1.0 - u * u * u
+}
+/// Cubic ease-in-out.
++ fn ease_in_out_cubic(t: f32) f32 {
+    if t < 0.5 : return 4.0 * t * t * t
+    let u = -2.0 * t + 2.0
+    return 1.0 - (u * u * u) * 0.5
+}
+/// Quartic ease-in.
++ fn ease_in_quart(t: f32) f32 {
+    return t * t * t * t
+}
+/// Quartic ease-out.
++ fn ease_out_quart(t: f32) f32 {
+    let u = 1.0 - t
+    return 1.0 - u * u * u * u
+}
+/// Quartic ease-in-out.
++ fn ease_in_out_quart(t: f32) f32 {
+    if t < 0.5 : return 8.0 * t * t * t * t
+    let u = -2.0 * t + 2.0
+    return 1.0 - (u * u * u * u) * 0.5
+}
+/// Sine ease-in.
++ fn ease_in_sine(t: f32) f32 {
+    return (1.0 - math.cos(t.to(f64) * PI * 0.5)).to(f32)
+}
+/// Sine ease-out.
++ fn ease_out_sine(t: f32) f32 {
+    return math.sin(t.to(f64) * PI * 0.5).to(f32)
+}
+/// Sine ease-in-out.
++ fn ease_in_out_sine(t: f32) f32 {
+    return (-(math.cos(PI * t.to(f64)) - 1.0) * 0.5).to(f32)
+}
+/// Exponential ease-in.
++ fn ease_in_expo(t: f32) f32 {
+    if t <= 0 : return 0
+    return math.pow(2.0, 10.0 * t.to(f64) - 10.0).to(f32)
+}
+/// Exponential ease-out.
++ fn ease_out_expo(t: f32) f32 {
+    if t >= 1 : return 1
+    return (1.0 - math.pow(2.0, -10.0 * t.to(f64))).to(f32)
+}
+/// Exponential ease-in-out.
++ fn ease_in_out_expo(t: f32) f32 {
+    if t <= 0 : return 0
+    if t >= 1 : return 1
+    if t < 0.5 : return (math.pow(2.0, 20.0 * t.to(f64) - 10.0) * 0.5).to(f32)
+    return ((2.0 - math.pow(2.0, -20.0 * t.to(f64) + 10.0)) * 0.5).to(f32)
+}
+/// Circular ease-in.
++ fn ease_in_circ(t: f32) f32 {
+    let x = f32_clamp(t, 0.0, 1.0).to(f64)
+    return (1.0 - math.sqrt(1.0 - x * x)).to(f32)
+}
+/// Circular ease-out.
++ fn ease_out_circ(t: f32) f32 {
+    let x = f32_clamp(t, 0.0, 1.0).to(f64) - 1.0
+    return math.sqrt(1.0 - x * x).to(f32)
+}
+/// Circular ease-in-out.
++ fn ease_in_out_circ(t: f32) f32 {
+    let x = f32_clamp(t, 0.0, 1.0).to(f64)
+    if x < 0.5 : return ((1.0 - math.sqrt(1.0 - 4.0 * x * x)) * 0.5).to(f32)
+    let u = -2.0 * x + 2.0
+    return ((math.sqrt(1.0 - u * u) + 1.0) * 0.5).to(f32)
+}
+/// Back ease-in (slight anticipation overshoot).
++ fn ease_in_back(t: f32) f32 {
+    let c1: f32 = 1.70158
+    let c3 = c1 + 1.0
+    return c3 * t * t * t - c1 * t * t
+}
+/// Back ease-out (slight landing overshoot).
++ fn ease_out_back(t: f32) f32 {
+    let c1: f32 = 1.70158
+    let c3 = c1 + 1.0
+    let u = t - 1.0
+    return 1.0 + c3 * u * u * u + c1 * u * u
+}
+/// Back ease-in-out.
++ fn ease_in_out_back(t: f32) f32 {
+    let c1: f32 = 1.70158
+    let c2 = c1 * 1.525
+    if t < 0.5 {
+        let u = 2.0 * t
+        return (u * u * ((c2 + 1.0) * u - c2)) * 0.5
+    }
+    let u = 2.0 * t - 2.0
+    return (u * u * ((c2 + 1.0) * u + c2) + 2.0) * 0.5
+}
+/// Elastic ease-in.
++ fn ease_in_elastic(t: f32) f32 {
+    if t <= 0 : return 0
+    if t >= 1 : return 1
+    let c4 = (2.0 * PI) / 3.0
+    let x = t.to(f64)
+    return (-math.pow(2.0, 10.0 * x - 10.0) * math.sin((x * 10.0 - 10.75) * c4)).to(f32)
+}
+/// Elastic ease-out.
++ fn ease_out_elastic(t: f32) f32 {
+    if t <= 0 : return 0
+    if t >= 1 : return 1
+    let c4 = (2.0 * PI) / 3.0
+    let x = t.to(f64)
+    return (math.pow(2.0, -10.0 * x) * math.sin((x * 10.0 - 0.75) * c4) + 1.0).to(f32)
+}
+/// Elastic ease-in-out.
++ fn ease_in_out_elastic(t: f32) f32 {
+    if t <= 0 : return 0
+    if t >= 1 : return 1
+    let c5 = (2.0 * PI) / 4.5
+    let x = t.to(f64)
+    if x < 0.5 {
+        return (-(math.pow(2.0, 20.0 * x - 10.0) * math.sin((20.0 * x - 11.125) * c5)) * 0.5).to(f32)
+    }
+    return ((math.pow(2.0, -20.0 * x + 10.0) * math.sin((20.0 * x - 11.125) * c5)) * 0.5 + 1.0).to(f32)
+}
+/// Bounce ease-out.
++ fn ease_out_bounce(t: f32) f32 {
+    let n1: f32 = 7.5625
+    let d1: f32 = 2.75
+    if t < 1.0 / d1 : return n1 * t * t
+    if t < 2.0 / d1 {
+        let u = t - 1.5 / d1
+        return n1 * u * u + 0.75
+    }
+    if t < 2.5 / d1 {
+        let u = t - 2.25 / d1
+        return n1 * u * u + 0.9375
+    }
+    let u = t - 2.625 / d1
+    return n1 * u * u + 0.984375
+}
+/// Bounce ease-in.
++ fn ease_in_bounce(t: f32) f32 {
+    return 1.0 - ease_out_bounce(1.0 - t)
+}
+/// Bounce ease-in-out.
++ fn ease_in_out_bounce(t: f32) f32 {
+    if t < 0.5 : return (1.0 - ease_out_bounce(1.0 - 2.0 * t)) * 0.5
+    return (1.0 + ease_out_bounce(2.0 * t - 1.0)) * 0.5
+}
+
+// 3D spline and Bezier curve evaluation
+
+/// Evaluates a 3D quadratic Bezier curve at `t` in `[0, 1]`.
++ fn bezier_quadratic_3d(p0: Vector3, p1: Vector3, p2: Vector3, t: f32) Vector3 {
+    let u = 1.0 - t
+    return p0.scale(u * u) + p1.scale(2.0 * u * t) + p2.scale(t * t)
+}
+
+/// Evaluates a 3D cubic Bezier curve at `t` in `[0, 1]`.
++ fn bezier_cubic_3d(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: f32) Vector3 {
+    let u = 1.0 - t
+    let u2 = u * u
+    let t2 = t * t
+    return p0.scale(u2 * u) + p1.scale(3.0 * u2 * t) + p2.scale(3.0 * u * t2) + p3.scale(t2 * t)
+}
+
+/// Evaluates a 3D uniform Catmull-Rom spline segment between `p1` and `p2` at `t` in `[0, 1]`.
++ fn catmull_rom_3d(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: f32) Vector3 {
+    let t2 = t * t
+    let t3 = t2 * t
+    return (
+        p1.scale(2.0) +
+        (p2 - p0).scale(t) +
+        (p0.scale(2.0) - p1.scale(5.0) + p2.scale(4.0) - p3).scale(t2) +
+        (p0.negate() + p1.scale(3.0) - p2.scale(3.0) + p3).scale(t3)
+    ).scale(0.5)
 }
