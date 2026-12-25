@@ -32,7 +32,7 @@ LD_LIBRARY_PATH=~/raylib-6.0_linux_amd64/lib ./game
 
 ## First Window
 
-```rust
+```v
 use raylib
 
 fn main() {
