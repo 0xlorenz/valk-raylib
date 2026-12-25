@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C-to-Valk Mapping &amp; Helpers — valk-raylib</title>
+  <meta name="description" content="Exact raylib.h to Valk naming and type mapping, ergonomic vs. zero-copy helpers, stack buffers, and what is intentionally left unbound." />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <button class="menu-toggle" aria-label="Toggle sidebar">☰</button>
+        <a href="index.html" class="brand">
+          <span class="brand-mark">3D</span>
+          <span>valk-raylib</span>
+          <span class="brand-ver">raylib 6.0</span>
+        </a>
+      </div>
+      <nav class="topbar-nav">
+        <a href="index.html">Platform Setup</a>
+        <a href="game-loop.html">2D, Input &amp; 3D</a>
+        <a href="bindings.html" class="active">C-to-Valk Mapping</a>
+        <a href="https://github.com/0xlorenz/valk-raylib" class="hide-xs" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <div class="nav-group-title">Platform Setup</div>
+        <a href="index.html#setup">Install Native raylib &amp; Valk</a>
+        <a href="index.html#first-window">First Window Main Loop</a>
+        <a href="index.html#where-next">Documentation Map</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">2D, Input &amp; 3D</div>
+        <a href="game-loop.html#drawing-2d">2D Drawing, Shapes &amp; Text</a>
+        <a href="game-loop.html#input">Keyboard, Mouse &amp; Gamepad</a>
+        <a href="game-loop.html#camera-2d">Camera2D &amp; Scrolling Worlds</a>
+        <a href="game-loop.html#images-textures">CPU Images &amp; GPU Textures</a>
+        <a href="game-loop.html#scene-3d">Camera3D, Models &amp; Shaders</a>
+        <a href="game-loop.html#audio">Audio &amp; Streaming</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">C-to-Valk Mapping</div>
+        <a href="#mapping" class="active">raylib.h &rarr; Valk Mapping</a>
+        <a href="#helpers">Ergonomic vs. Zero-Copy</a>
+        <a href="#not-bound">What Is Not Bound</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">API Reference</div>
+        <a href="https://github.com/0xlorenz/valk-raylib/blob/main/docs/api.md" target="_blank" rel="noopener">Full API Reference ↗</a>
+        <a href="https://github.com/0xlorenz/valk-raylib" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="prose">
+        <div class="doc-head">
+          <div class="doc-kicker">BINDING DESIGN &amp; FFI CONVENTIONS</div>
+          <h1>C-to-Valk Mapping &amp; Helpers</h1>
+          <p>
+            If you already know <code>raylib.h</code>, this page translates every C naming, type, slice,
+            mutator, and cleanup convention into idiomatic Valk &mdash; plus the zero-copy helpers built on top.
+          </p>
+        </div>
+
+        <!-- 1. RAYLIB.H -> VALK MAPPING -->
+        <section id="mapping" class="doc-section">
+          <div class="section-heading">
+            <h2>1. <code>raylib.h</code> &rarr; Valk Naming &amp; Type Mapping</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/types.valk" target="_blank" rel="noopener">src/types.valk ↗</a>
+          </div>
+          <p>
+            Bindings are generated directly from <code>tools/raylib_api.json</code> with deterministic rules so you can
+            translate any C raylib example or cheatsheet entry on sight:
+          </p>
+
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th><code>raylib.h</code> (C)</th>
+                <th><code>valk-raylib</code> (Valk)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Functions</strong></td>
+                <td><code>InitWindow(...)</code>, <code>BeginMode3D(cam)</code></td>
+                <td><code>snake_case</code>: <code>raylib.init_window(...)</code>, <code>raylib.begin_mode_3d(cam)</code></td>
+              </tr>
+              <tr>
+                <td><strong>Structs &amp; aliases</strong></td>
+                <td><code>Vector3</code>, <code>Camera3D</code> / <code>Camera</code>, <code>Texture2D</code>, <code>RenderTexture2D</code>, <code>Quaternion</code></td>
+                <td>Exact C ABI layout, <code>snake_case</code> fields, zero/sensible defaults: <code>raylib.Vector3{ y: 1 }</code></td>
+              </tr>
+              <tr>
+                <td><strong>Colors</strong></td>
+                <td><code>RAYWHITE</code>, <code>(Color){ 18, 22, 34, 255 }</code>, <code>Fade(c, 0.5f)</code></td>
+                <td><code>raylib.RAYWHITE</code>, <code>Color.rgb(18, 22, 34)</code>, <code>Color.from_hex_rgb(0x7aa2f7)</code>, <code>c.alpha(0.5)</code></td>
+              </tr>
+              <tr>
+                <td><strong>Enums</strong></td>
+                <td><code>KEY_W</code>, <code>MOUSE_BUTTON_LEFT</code>, <code>CAMERA_ORBITAL</code></td>
+                <td>Prefix dropped for enum shorthand: <code>.w</code>, <code>.left</code>, <code>.orbital</code></td>
+              </tr>
+              <tr>
+                <td><strong>Bitmask flags</strong></td>
+                <td><code>FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT</code></td>
+                <td>C constant names preserved: <code>raylib.FLAG_MSAA_4X_HINT | raylib.FLAG_VSYNC_HINT</code></td>
+              </tr>
+              <tr>
+                <td><strong>Pointers &amp; slices</strong></td>
+                <td><code>const Vector2 *pts, int count</code> / <code>const char *text</code></td>
+                <td><code>local &[Vector2]</code> (32-bit length checked) / Valk <code>String</code></td>
+              </tr>
+              <tr>
+                <td><strong>In-place mutators</strong></td>
+                <td><code>ImageFlipVertical(&amp;img)</code>, <code>UpdateCamera(&amp;cam, ...)</code></td>
+                <td>Value/pointer methods: <code>img.flip_vertical()</code>, <code>cam.update(.orbital)</code>, <code>mesh.upload(false)</code></td>
+              </tr>
+              <tr>
+                <td><strong>Cleanup &amp; scopes</strong></td>
+                <td><code>CloseWindow()</code>, <code>UnloadTexture(tex)</code>, <code>BeginDrawing()</code> / <code>EndDrawing()</code></td>
+                <td><code>defer raylib.close_window()</code>, idempotent <code>tex.unload()</code> + <code>tex.is_valid</code>, scoped <code>raylib.drawing(fn() { ... })</code></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="note">
+            <strong>Idempotent <code>.unload()</code> &amp; <code>.is_valid</code>:</strong> Resource structs
+            (<code>Image</code>, <code>Texture</code>, <code>RenderTexture</code>, <code>Font</code>, <code>Mesh</code>,
+            <code>Model</code>, <code>Shader</code>, <code>Wave</code>, <code>Sound</code>, <code>Music</code>,
+            <code>AudioStream</code>, plus owned lists <code>FontGlyphs</code>, <code>ModelAnimations</code>,
+            <code>MaterialList</code>) zero their C handle inside <code>.unload()</code> so double-unloading is a safe no-op.
+          </div>
+        </section>
+
+        <!-- 2. ERGONOMIC VS ZERO-COPY HELPERS -->
+        <section id="helpers" class="doc-section">
+          <div class="section-heading">
+            <h2>2. Ergonomic vs. Zero-Copy Helpers</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/helpers.valk" target="_blank" rel="noopener">src/helpers.valk ↗</a>
+          </div>
+          <p>
+            Quick allocating helpers cover scripts and setup code, while <code>*_in</code>, <code>*_into</code>,
+            stack-buffered shader setters, and in-place GPU updaters keep per-frame loops allocation-free.
+          </p>
+
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Area</th>
+                <th>Ergonomic API</th>
+                <th>Zero-Copy / Buffer-Reusing API</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Image pixels</td>
+                <td><code>load_image_colors(img)</code></td>
+                <td><code>load_image_colors_in(img, out)</code> (direct memcpy on RGBA)</td>
+              </tr>
+              <tr>
+                <td>Image palette</td>
+                <td><code>load_image_palette(img, max)</code></td>
+                <td><code>load_image_palette_in(img, out)</code></td>
+              </tr>
+              <tr>
+                <td>Memory image export</td>
+                <td><code>export_image_to_memory(img, ".png")</code></td>
+                <td><code>export_image_to_memory_into(img, ".png", bb)</code> / <code>_in</code></td>
+              </tr>
+              <tr>
+                <td>GPU texture updates</td>
+                <td><code>update_texture(tex, pixels)</code></td>
+                <td><code>update_texture_rec(tex, rec, pixels)</code>, <code>_bytes</code>, <code>_rec_bytes</code></td>
+              </tr>
+              <tr>
+                <td>Meshes &amp; VBOs</td>
+                <td><code>MeshBuilder</code> (<code>reserve</code>, <code>vertex</code>, <code>quad</code>, <code>build</code>)</td>
+                <td><code>mesh_from_slices(...)</code>, <code>mesh.update_vertices</code> / <code>update_colors</code> / <code>update_indices</code></td>
+              </tr>
+              <tr>
+                <td>Wave &amp; audio PCM</td>
+                <td><code>load_wave_samples(wave)</code></td>
+                <td><code>load_wave_samples_in(wave, out)</code>, <code>update_audio_stream_f32</code> / <code>i16</code> / <code>bytes</code></td>
+              </tr>
+              <tr>
+                <td>Shader uniforms</td>
+                <td><code>shader.set_float</code>, <code>set_vec3</code>, <code>set_color</code>, <code>set_texture</code></td>
+                <td><code>shader.set_floats</code>, <code>set_vec4s</code>, <code>set_colors</code> (stack fast path &le;32 colors)</td>
+              </tr>
+              <tr>
+                <td>Files, lists &amp; DEFLATE</td>
+                <td><code>load_file_data</code>, <code>compress_data</code>, <code>files.to_array()</code></td>
+                <td><code>load_file_data_into</code>, <code>compress_data_into</code>, <code>files.read_into(out)</code></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Reusable slice buffers, stack shader uniforms &amp; vector/color math</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">// Reuse a pixel buffer across frames (zero allocations on RGBA images)
+let pixels = Array[raylib.Color]{ raylib.BLANK x (64 * 64) }
+let count  = raylib.load_image_colors_in(img, pixels)
+
+// Reuse a scratch slice for Wave PCM inspection
+let samples = Array[f32]{ 0 x 512 }
+let read    = raylib.load_wave_samples_in(wave, samples)
+
+// Stack-buffered shader uniform array (no heap allocation for &lt;= 32 colors)
+shader.set_colors(palette_loc, Array[raylib.Color]{
+    raylib.Color.from_hex_rgb(0x7aa2f7),
+    raylib.Color.from_hex_rgb(0xa6e3a1),
+    raylib.Color.from_hex_rgb(0xf38ba8)
+})
+
+// Math &amp; color helpers live directly on structs (Vector2, Vector3, Matrix, Quaternion, Color)
+let dir   = (raylib.Vector3{ x: 3, y: 0, z: 4 }).normalize()
+let spun  = dir.rotate_by_axis_angle(.{ y: 1 }, raylib.PI / 4)
+let tint  = raylib.Color.from_hsv(215, 0.75, 0.95).alpha(0.85)</code></pre>
+          </div>
+        </section>
+
+        <!-- 3. WHAT IS NOT BOUND & WHY -->
+        <section id="not-bound" class="doc-section">
+          <div class="section-heading">
+            <h2>3. What Is Not Bound &amp; Why</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/tools/generate.py" target="_blank" rel="noopener">tools/generate.py ↗</a>
+          </div>
+          <p>
+            A few C-only surfaces from <code>raylib.h</code> are deliberately omitted where Valk already provides
+            a safer native primitive or where C ABI conventions don't map cleanly:
+          </p>
+
+          <ul class="simple-list">
+            <li>
+              <strong>C variadic functions (<code>TraceLog</code>, <code>TextFormat</code>)</strong> &mdash;
+              C <code>...</code> varargs are unsafe across FFI. Use <code>raylib.set_trace_log_level(.warning)</code>
+              to filter raylib logs and Valk's native string formatting/interpolation for text.
+            </li>
+            <li>
+              <strong>C callback setters (<code>SetTraceLogCallback</code>, custom file/audio callbacks)</strong> &mdash;
+              Passing stateful closures across C function-pointer callbacks is omitted; use standard Valk file I/O
+              with <code>*_from_memory</code> loaders and <code>AudioStream.update_f32</code> / <code>update_i16</code>.
+            </li>
+            <li>
+              <strong>raylib <code>Text*</code>, <code>LoadUTF8</code> &amp; <code>Codepoint*</code> helpers</strong> &mdash;
+              C string utilities exist because C lacks a native string type. Use Valk <code>String</code> directly.
+            </li>
+            <li>
+              <strong>Raw <code>extern</code> declarations in <code>src/extern.valk</code></strong> &mdash;
+              Kept package-private so callers always pass through length-checked slices, NUL-terminated string
+              conversions, and safe resource wrappers.
+            </li>
+          </ul>
+
+          <div class="page-pager">
+            <a href="game-loop.html" class="pager-link">
+              <span class="pager-dir">&larr; Previous</span>
+              <span class="pager-title">2D, Input &amp; 3D</span>
+            </a>
+            <a href="https://github.com/0xlorenz/valk-raylib/blob/main/docs/api.md" class="pager-link next" target="_blank" rel="noopener">
+              <span class="pager-dir">Reference ↗</span>
+              <span class="pager-title">Full API Reference</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

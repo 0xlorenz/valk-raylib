@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D, Input, Cameras, Audio &amp; 3D — valk-raylib</title>
+  <meta name="description" content="Practical raylib 6.0 subsystem guide in Valk: 2D drawing &amp; text, input, Camera2D, CPU images &amp; GPU textures, Camera3D/models/meshes/shaders, and audio." />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <button class="menu-toggle" aria-label="Toggle sidebar">☰</button>
+        <a href="index.html" class="brand">
+          <span class="brand-mark">3D</span>
+          <span>valk-raylib</span>
+          <span class="brand-ver">raylib 6.0</span>
+        </a>
+      </div>
+      <nav class="topbar-nav">
+        <a href="index.html">Platform Setup</a>
+        <a href="game-loop.html" class="active">2D, Input &amp; 3D</a>
+        <a href="bindings.html">C-to-Valk Mapping</a>
+        <a href="https://github.com/0xlorenz/valk-raylib" class="hide-xs" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <div class="nav-group-title">Platform Setup</div>
+        <a href="index.html#setup">Install Native raylib &amp; Valk</a>
+        <a href="index.html#first-window">First Window Main Loop</a>
+        <a href="index.html#where-next">Documentation Map</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">2D, Input &amp; 3D</div>
+        <a href="#drawing-2d" class="active">2D Drawing, Shapes &amp; Text</a>
+        <a href="#input">Keyboard, Mouse &amp; Gamepad</a>
+        <a href="#camera-2d">Camera2D &amp; Scrolling Worlds</a>
+        <a href="#images-textures">CPU Images &amp; GPU Textures</a>
+        <a href="#scene-3d">Camera3D, Models &amp; Shaders</a>
+        <a href="#audio">Audio &amp; Streaming</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">C-to-Valk Mapping</div>
+        <a href="bindings.html#mapping">raylib.h &rarr; Valk Mapping</a>
+        <a href="bindings.html#helpers">Ergonomic vs. Zero-Copy</a>
+        <a href="bindings.html#not-bound">What Is Not Bound</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">API Reference</div>
+        <a href="https://github.com/0xlorenz/valk-raylib/blob/main/docs/api.md" target="_blank" rel="noopener">Full API Reference ↗</a>
+        <a href="https://github.com/0xlorenz/valk-raylib" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="prose">
+        <div class="doc-head">
+          <div class="doc-kicker">SUBSYSTEMS &amp; GAME LOOP</div>
+          <h1>2D, Input, Cameras, Audio &amp; 3D</h1>
+          <p>
+            Working code for every core raylib subsystem in Valk &mdash; from 2D primitives and offscreen targets
+            to scrolling <code>Camera2D</code> worlds, headless CPU <code>Image</code> pipelines, <code>Camera3D</code>
+            picking, custom meshes, shaders, and audio streaming.
+          </p>
+        </div>
+
+        <!-- 1. 2D DRAWING, SHAPES & TEXT -->
+        <section id="drawing-2d" class="doc-section">
+          <div class="section-heading">
+            <h2>1. 2D Drawing, Shapes &amp; Text</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/resources.valk" target="_blank" rel="noopener">src/resources.valk ↗</a>
+          </div>
+          <p>
+            Draw rectangles, rounded shapes, circles, triangles, regular polygons, and slice-backed polylines
+            (<code>local &[Vector2]</code>). Load TrueType fonts with <code>load_font_size()</code> and nest
+            scoped <code>texture_mode</code>, <code>scissor_mode</code>, and <code>blend_mode</code> passes without
+            risking mismatched <code>end_*</code> calls.
+          </p>
+
+          <figure class="term-figure">
+            <div class="term-frame">
+              <img src="images/tutorial-2d-shapes.png" alt="2D drawing primitives rendered by valk-raylib: rectangles, circles, triangles, and polylines" loading="lazy" />
+            </div>
+            <figcaption class="term-caption">
+              <span>2D primitives rendered headlessly via <code>valk-raylib</code>.</span>
+              <span>Click to zoom</span>
+            </figcaption>
+          </figure>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>2D primitives, custom fonts &amp; RenderTexture</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">let accent = raylib.Color.from_hex_rgb(0x7aa2f7)
+let mint   = raylib.Color.from_hex_rgb(0xa6e3a1)
+let rose   = raylib.Color.from_hex_rgb(0xf38ba8)
+
+let path = Array[raylib.Vector2]{
+    .{ x: 560, y: 260 }, .{ x: 610, y: 180 },
+    .{ x: 660, y: 230 }, .{ x: 720, y: 140 }
+}
+
+let font   = raylib.load_font_size("assets/inter.ttf", 24)
+let target = raylib.load_render_texture(320, 180)
+
+// Offscreen render target with scoped clipping &amp; blend mode
+raylib.texture_mode(target, fn() {
+    raylib.clear_background(raylib.Color.rgb(15, 17, 23))
+    raylib.scissor_mode(0, 0, 160, 180, fn() {
+        raylib.blend_mode(.alpha, fn() {
+            raylib.draw_rectangle_rounded(.{ x: 16, y: 16, width: 200, height: 148 }, 0.15, 8, accent)
+        })
+    })
+})
+
+raylib.drawing(fn() {
+    raylib.clear_background(raylib.Color.rgb(15, 17, 23))
+
+    raylib.draw_rectangle_rounded(.{ x: 40, y: 80, width: 150, height: 80 }, 0.2, 8, accent)
+    raylib.draw_rectangle_lines_ex(.{ x: 40, y: 180, width: 150, height: 70 }, 3, mint)
+    raylib.draw_circle_v(.{ x: 290, y: 165 }, 54, rose)
+    raylib.draw_triangle(.{ x: 440, y: 100 }, .{ x: 385, y: 230 }, .{ x: 495, y: 230 }, mint)
+    raylib.draw_poly(.{ x: 440, y: 310 }, 6, 36, 0, accent.alpha(0.8))
+    raylib.draw_line_strip(path, raylib.VIOLET)
+
+    // RenderTexture.source_rect() flips height automatically for OpenGL Y-inversion
+    raylib.draw_texture_rec(target.texture, target.source_rect(), .{ x: 40, y: 280 }, raylib.WHITE)
+
+    if font.is_valid {
+        raylib.draw_text_ex(font, "Custom TTF Font", .{ x: 40, y: 24 }, 24, 1, raylib.RAYWHITE)
+    } else {
+        raylib.draw_text("Default Bitmap Font", 40, 24, 24, raylib.RAYWHITE)
+    }
+})
+
+font.unload()
+target.unload()</code></pre>
+          </div>
+        </section>
+
+        <!-- 2. KEYBOARD, MOUSE & GAMEPAD INPUT -->
+        <section id="input" class="doc-section">
+          <div class="section-heading">
+            <h2>2. Keyboard, Mouse &amp; Gamepad Input</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/enums.valk" target="_blank" rel="noopener">src/enums.valk ↗</a>
+          </div>
+          <p>
+            Input enums (<code>KeyboardKey</code>, <code>MouseButton</code>, <code>GamepadButton</code>,
+            <code>GamepadAxis</code>) strip their C prefixes so polling reads concisely with Valk enum shorthand.
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Polling keyboard, mouse &amp; gamepad per frame</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">let move = raylib.Vector2.zero()
+
+if raylib.is_key_down(.d) || raylib.is_key_down(.right) : move.x += 1
+if raylib.is_key_down(.a) || raylib.is_key_down(.left)  : move.x -= 1
+if raylib.is_key_down(.s) || raylib.is_key_down(.down)  : move.y += 1
+if raylib.is_key_down(.w) || raylib.is_key_down(.up)    : move.y -= 1
+
+// Gamepad 0 analog stick + face button
+if raylib.is_gamepad_available(0) {
+    let gx = raylib.get_gamepad_axis_movement(0, .left_x)
+    let gy = raylib.get_gamepad_axis_movement(0, .left_y)
+    if gx * gx + gy * gy > 0.04 : move = raylib.Vector2.new(gx, gy)
+
+    if raylib.is_gamepad_button_pressed(0, .right_face_down) {
+        // Jump / confirm (Cross / Xbox A)
+    }
+}
+
+if move.length_sqr() > 1.0 : move = move.normalize()
+
+if raylib.is_mouse_button_pressed(.left) {
+    let click = raylib.get_mouse_position()
+    // Handle click at (click.x, click.y)
+}
+
+let wheel = raylib.get_mouse_wheel_move()</code></pre>
+          </div>
+        </section>
+
+        <!-- 3. CAMERA2D & SCROLLING WORLDS -->
+        <section id="camera-2d" class="doc-section">
+          <div class="section-heading">
+            <h2>3. <code>Camera2D</code> &amp; Scrolling Worlds</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/camera.valk" target="_blank" rel="noopener">src/camera.valk ↗</a>
+          </div>
+          <p>
+            <code>Camera2D</code> wraps raylib's 2D transform and adds ergonomic game-camera methods:
+            <code>follow()</code> for frame-rate-independent damping, <code>zoom_at()</code> to zoom around the cursor,
+            <code>screen_to_world()</code> for picking, and <code>visible_bounds()</code> for culling.
+          </p>
+
+          <figure class="term-figure">
+            <div class="term-frame">
+              <img src="images/tutorial-camera2d.png" alt="Camera2D diagram showing world grid, visible_bounds rectangle, camera.target crosshair, and player follow vector" loading="lazy" />
+            </div>
+            <figcaption class="term-caption">
+              <span><code>Camera2D</code> tracking a player with <code>follow()</code>, <code>zoom_at()</code>, and <code>visible_bounds()</code>.</span>
+              <span>Click to zoom</span>
+            </figcaption>
+          </figure>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Smooth 2D camera follow &amp; cursor-anchored zoom</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">let player = raylib.Vector2.new(0, 0)
+let camera = raylib.Camera2D{
+    offset: .{ x: 480, y: 270 }
+    target: player
+    zoom: 1.0
+}
+
+while !raylib.window_should_close() {
+    let dt = raylib.get_frame_time()
+    let speed: f32 = 260.0
+
+    if raylib.is_key_down(.w) : player.y -= speed * dt
+    if raylib.is_key_down(.s) : player.y += speed * dt
+    if raylib.is_key_down(.a) : player.x -= speed * dt
+    if raylib.is_key_down(.d) : player.x += speed * dt
+
+    camera.follow(player, 8.0, dt)
+
+    let wheel = raylib.get_mouse_wheel_move()
+    if wheel != 0 {
+        let factor: f32 = wheel > 0 ? 1.12 : 0.89
+        camera.zoom_at(raylib.get_mouse_position(), factor, 0.25, 4.0)
+    }
+
+    let cursor_world = camera.screen_to_world(raylib.get_mouse_position())
+    let view_rect    = camera.visible_bounds(raylib.get_screen_width(), raylib.get_screen_height())
+
+    raylib.drawing(fn() {
+        raylib.clear_background(raylib.Color.rgb(15, 17, 23))
+        raylib.mode_2d(camera, fn() {
+            raylib.draw_rectangle_lines_ex(view_rect, 2, raylib.Color.rgb(54, 66, 94))
+            raylib.draw_circle_v(player, 16, raylib.Color.rgb(166, 227, 161))
+            raylib.draw_circle_lines_v(cursor_world, 8, raylib.GOLD)
+        })
+        raylib.draw_text("WASD to move | Wheel to zoom", 16, 16, 18, raylib.RAYWHITE)
+    })
+}</code></pre>
+          </div>
+        </section>
+
+        <!-- 4. CPU IMAGE & GPU TEXTURE2D -->
+        <section id="images-textures" class="doc-section">
+          <div class="section-heading">
+            <h2>4. CPU <code>Image</code> Manipulation &amp; GPU <code>Texture2D</code></h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/assets.valk" target="_blank" rel="noopener">src/assets.valk ↗</a>
+          </div>
+          <p>
+            <code>Image</code> lives in CPU RAM and runs headlessly with no OpenGL context &mdash; ideal for procedural
+            generation, asset pipelines, and tests. Upload to VRAM with <code>image.to_texture()</code> and stream
+            sub-rectangle patches with <code>tex.update_rec()</code>.
+          </p>
+
+          <figure class="term-figure">
+            <div class="term-frame">
+              <img src="images/gallery-images.png" alt="Four procedural raylib CPU images: gradient_linear, checked with circle, perlin_noise, and cellular" loading="lazy" />
+            </div>
+            <figcaption class="term-caption">
+              <span>Generated headlessly via <code>gen_image_*</code> and <code>export_image</code> (no display required).</span>
+              <span>Click to zoom</span>
+            </figcaption>
+          </figure>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Headless CPU image synthesis, memory PNG export &amp; dirty-rect GPU upload</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">// Pure CPU — works in headless tests and CLI tools
+let img = raylib.gen_image_perlin_noise(256, 256, 0, 0, 4.0)
+img.color_tint(raylib.Color.rgb(137, 180, 250))
+img.draw_circle_lines(128, 128, 64, raylib.WHITE)
+
+// Export to disk or directly into a reusable ByteBuffer
+raylib.export_image(img, "noise.png")
+let png_buf = ByteBuffer.new(4096)
+let bytes_written = raylib.export_image_to_memory_into(img, ".png", png_buf)
+
+// Upload to GPU (once a window is open) and patch a 16x16 dirty sub-rectangle
+let tex = img.to_texture()
+tex.set_filter(.bilinear)
+
+let patch = Array[raylib.Color]{ raylib.GOLD x 256 }
+tex.update_rec(.{ x: 120, y: 120, width: 16, height: 16 }, patch)
+
+tex.unload()
+img.unload()</code></pre>
+          </div>
+        </section>
+
+        <!-- 5. CAMERA3D, MODELS, MESHES & SHADERS -->
+        <section id="scene-3d" class="doc-section">
+          <div class="section-heading">
+            <h2>5. <code>Camera3D</code>, Models, Meshes &amp; Shaders</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/mesh.valk" target="_blank" rel="noopener">src/mesh.valk ↗</a>
+          </div>
+          <p>
+            Drive 3D scenes with <code>Camera3D</code> (<code>update(.orbital)</code>, FPS helpers <code>move_forward</code> /
+            <code>yaw</code> / <code>pitch</code>, and <code>screen_to_world_ray</code> picking), build procedural
+            geometry with <code>MeshBuilder</code> or zero-overhead <code>mesh_from_slices()</code>, update VBOs in place,
+            and bind typed <code>Shader</code> uniforms.
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Camera3D flight &amp; ray picking</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">let cam = raylib.Camera3D{
+    position: .{ x: 0, y: 3, z: 8 }
+    target: .{ y: 1 }
+    up: .{ y: 1 }
+    fovy: 60
+}
+
+let dt = raylib.get_frame_time()
+if raylib.is_key_down(.w) : cam.move_forward(6.0 * dt, true)
+if raylib.is_key_down(.d) : cam.move_right(6.0 * dt, true)
+if raylib.is_key_down(.q) : cam.yaw(1.5 * dt)
+
+// Ray-pick a 3D bounding box under the mouse cursor
+let ray   = cam.screen_to_world_ray(raylib.get_mouse_position())
+let crate = raylib.BoundingBox.from_center_size(.{ y: 1 }, .{ x: 2, y: 2, z: 2 })
+let hit   = ray.hit_box(crate)
+if hit.hit {
+    let impact = hit.point // Vector3 in world space
+}</code></pre>
+          </div>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Dynamic mesh from slices, VBO color update &amp; shader uniforms</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">let pos = Array[raylib.Vector3]{
+    .{ x: -1, y: -1 }, .{ x: 1, y: -1 }, .{ x: 1, y: 1 }, .{ x: -1, y: 1 }
+}
+let uv  = Array[raylib.Vector2]{ .{ x: 0, y: 0 }, .{ x: 1, y: 0 }, .{ x: 1, y: 1 }, .{ x: 0, y: 1 } }
+let nrm = Array[raylib.Vector3]{ .{ z: 1 } x 4 }
+let col = Array[raylib.Color]{ raylib.SKYBLUE x 4 }
+let idx = Array[u16]{ 0, 1, 2, 0, 2, 3 }
+
+// upload=true, dynamic=true, keep_data=true
+let mesh  = raylib.mesh_from_slices(pos, uv, nrm, col, idx, true, true, true)
+let model = raylib.load_model_from_mesh(mesh)
+
+// Mutate VBO colors in place (bounds-checked)
+mesh.update_colors(Array[raylib.Color]{ raylib.GOLD x 4 })
+
+// Typed shader uniforms (set_colors uses a stack buffer up to 32 colors)
+let shader      = raylib.load_shader_from_memory("", fragment_glsl)
+let loc_bright  = shader.location("brightness")
+let loc_palette = shader.location("palette")
+shader.set_float(loc_bright, 0.85)
+shader.set_colors(loc_palette, Array[raylib.Color]{ raylib.SKYBLUE, raylib.GOLD })
+
+model.set_shader(shader)
+model.set_material_value(0.4, .roughness)
+
+raylib.mode_3d(cam, fn() {
+    raylib.draw_model(model, .{ y: 1 }, 1.0, raylib.WHITE)
+    raylib.draw_grid(12, 1)
+})
+
+shader.unload()
+model.unload()</code></pre>
+          </div>
+        </section>
+
+        <!-- 6. AUDIO -->
+        <section id="audio" class="doc-section">
+          <div class="section-heading">
+            <h2>6. Audio: Sounds, Music &amp; PCM Streams</h2>
+            <a class="source-link" href="https://github.com/0xlorenz/valk-raylib/blob/main/src/audio.valk" target="_blank" rel="noopener">src/audio.valk ↗</a>
+          </div>
+          <p>
+            Initialize the audio backend with <code>init_audio_device()</code> + <code>defer close_audio_device()</code>.
+            Play one-shot <code>Sound</code>s (use <code>sound.load_alias()</code> for overlapping voices), update
+            <code>Music</code> streams once per frame, read <code>Wave</code> samples into reusable slices, or push
+            live PCM into an <code>AudioStream</code>.
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>Sounds, streaming music &amp; procedural f32 AudioStream</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">raylib.init_audio_device()
+defer raylib.close_audio_device()
+
+let sfx   = raylib.load_sound("assets/jump.wav")
+let music = raylib.load_music_stream("assets/theme.ogg")
+if music.is_valid : music.play()
+
+// Procedural 32-bit float audio stream (format &amp; channel-alignment checked)
+let stream = raylib.load_audio_stream(44100, 32, 1)
+stream.play()
+let pcm = Array[f32]{ 0 x 1024 }
+
+while !raylib.window_should_close() {
+    if music.is_valid : music.update()
+
+    if raylib.is_key_pressed(.space) &amp;&amp; sfx.is_valid {
+        sfx.set_volume(0.8)
+        sfx.play()
+    }
+
+    if stream.is_processed() {
+        // Fill pcm[0..1024] with synthesized samples in [-1.0, 1.0]
+        stream.update_f32(pcm)
+    }
+}
+
+stream.unload()
+music.unload()
+sfx.unload()</code></pre>
+          </div>
+
+          <div class="page-pager">
+            <a href="index.html" class="pager-link">
+              <span class="pager-dir">&larr; Previous</span>
+              <span class="pager-title">Platform Setup</span>
+            </a>
+            <a href="bindings.html" class="pager-link next">
+              <span class="pager-dir">Next &rarr;</span>
+              <span class="pager-title">C-to-Valk Mapping</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
