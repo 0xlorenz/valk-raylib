@@ -1,0 +1,463 @@
+use raylib
+
+// Headless generator for site/images/*.png using raylib's CPU Image APIs + 3D math.
+// Opens NO OpenGL window — safe to run in CI and headless environments.
+
+value BG_DARK (raylib.Color.rgb(15, 17, 23))
+value BG_PANEL (raylib.Color.rgb(22, 26, 36))
+value BORDER_COL (raylib.Color.rgb(38, 45, 64))
+value GRID_COL (raylib.Color.rgb(32, 38, 54))
+value TEXT_MAIN (raylib.Color.rgb(230, 234, 244))
+value TEXT_MUTED (raylib.Color.rgb(152, 162, 186))
+value ACCENT (raylib.Color.rgb(122, 162, 247))
+
+struct ProjPoint {
+    x: f32 (0)
+    y: f32 (0)
+    z: f32 (0)
+}
+
+struct CubeItem {
+    pos: raylib.Vector3 (.{})
+    half: f32 (0.65)
+    yaw: f32 (0)
+    color: raylib.Color (.{})
+    dist: f32 (0)
+}
+
+// Crisp 5x7 bitmap glyph rows (MSB = left pixel of 5 columns, 7 rows)
+fn glyph_rows(ch: u8) [u8 x 7] {
+    let c = (ch >= 'a' && ch <= 'z') ? (ch - 32) : ch
+    if c == 'A' : return [u8 x 7]{ 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }
+    if c == 'B' : return [u8 x 7]{ 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }
+    if c == 'C' : return [u8 x 7]{ 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E }
+    if c == 'D' : return [u8 x 7]{ 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E }
+    if c == 'E' : return [u8 x 7]{ 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }
+    if c == 'F' : return [u8 x 7]{ 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }
+    if c == 'G' : return [u8 x 7]{ 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0E }
+    if c == 'H' : return [u8 x 7]{ 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }
+    if c == 'I' : return [u8 x 7]{ 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }
+    if c == 'J' : return [u8 x 7]{ 0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C }
+    if c == 'K' : return [u8 x 7]{ 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }
+    if c == 'L' : return [u8 x 7]{ 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }
+    if c == 'M' : return [u8 x 7]{ 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }
+    if c == 'N' : return [u8 x 7]{ 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }
+    if c == 'O' : return [u8 x 7]{ 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }
+    if c == 'P' : return [u8 x 7]{ 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }
+    if c == 'Q' : return [u8 x 7]{ 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }
+    if c == 'R' : return [u8 x 7]{ 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }
+    if c == 'S' : return [u8 x 7]{ 0x0E, 0x11, 0x10, 0x0E, 0x01, 0x11, 0x0E }
+    if c == 'T' : return [u8 x 7]{ 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }
+    if c == 'U' : return [u8 x 7]{ 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }
+    if c == 'V' : return [u8 x 7]{ 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }
+    if c == 'W' : return [u8 x 7]{ 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }
+    if c == 'X' : return [u8 x 7]{ 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }
+    if c == 'Y' : return [u8 x 7]{ 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }
+    if c == 'Z' : return [u8 x 7]{ 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }
+    if c == '0' : return [u8 x 7]{ 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E }
+    if c == '1' : return [u8 x 7]{ 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E }
+    if c == '2' : return [u8 x 7]{ 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F }
+    if c == '3' : return [u8 x 7]{ 0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E }
+    if c == '4' : return [u8 x 7]{ 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 }
+    if c == '5' : return [u8 x 7]{ 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E }
+    if c == '6' : return [u8 x 7]{ 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E }
+    if c == '7' : return [u8 x 7]{ 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 }
+    if c == '8' : return [u8 x 7]{ 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E }
+    if c == '9' : return [u8 x 7]{ 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C }
+    if c == '-' : return [u8 x 7]{ 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 }
+    if c == '+' : return [u8 x 7]{ 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 }
+    if c == '.' : return [u8 x 7]{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C }
+    if c == ',' : return [u8 x 7]{ 0x00, 0x00, 0x00, 0x00, 0x06, 0x04, 0x08 }
+    if c == ':' : return [u8 x 7]{ 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 }
+    if c == '/' : return [u8 x 7]{ 0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10 }
+    if c == '(' : return [u8 x 7]{ 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 }
+    if c == ')' : return [u8 x 7]{ 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 }
+    if c == '_' : return [u8 x 7]{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F }
+    if c == '*' : return [u8 x 7]{ 0x00, 0x15, 0x0E, 0x1F, 0x0E, 0x15, 0x00 }
+    return [u8 x 7]{ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }
+}
+
+fn draw_label(img: raylib.Image, text: String, x: i32, y: i32, scale: i32, color: raylib.Color) {
+    let cx = x
+    let i: uint = 0
+    while i < text.bytes {
+        let rows = glyph_rows(text.get(i))
+        let r: i32 = 0
+        while r < 7 {
+            let bits = rows[r.to(uint)]
+            let col: i32 = 0
+            while col < 5 {
+                let shift = (4 - col).to(u8)
+                if ((bits >> shift) & 1) != 0 {
+                    img.draw_rectangle(cx + col * scale, y + r * scale, scale, scale, color)
+                }
+                col++
+            }
+            r++
+        }
+        cx += 6 * scale
+        i++
+    }
+}
+
+fn project_3d(p: raylib.Vector3, view: raylib.Matrix, proj: raylib.Matrix, w: f32, h: f32) ProjPoint {
+    let v = raylib.Vector4.new(p.x, p.y, p.z, 1.0).transform(view).transform(proj)
+    let inv_w = v.w != 0 ? 1.0 / v.w : 1.0
+    let ndc_x = v.x * inv_w
+    let ndc_y = v.y * inv_w
+    let ndc_z = v.z * inv_w
+    return ProjPoint{
+        x: (ndc_x * 0.5 + 0.5) * w
+        y: (0.5 - ndc_y * 0.5) * h
+        z: ndc_z
+    }
+}
+
+fn draw_line_3d_cpu(img: raylib.Image, a: raylib.Vector3, b: raylib.Vector3, view: raylib.Matrix, proj: raylib.Matrix, w: f32, h: f32, color: raylib.Color) {
+    let pa = project_3d(a, view, proj, w, h)
+    let pb = project_3d(b, view, proj, w, h)
+    img.draw_line(pa.x.to(i32), pa.y.to(i32), pb.x.to(i32), pb.y.to(i32), color)
+}
+
+fn draw_shaded_quad(img: raylib.Image, v0: raylib.Vector3, v1: raylib.Vector3, v2: raylib.Vector3, v3: raylib.Vector3, view: raylib.Matrix, proj: raylib.Matrix, w: f32, h: f32, color: raylib.Color, wire: raylib.Color) {
+    let p0 = project_3d(v0, view, proj, w, h)
+    let p1 = project_3d(v1, view, proj, w, h)
+    let p2 = project_3d(v2, view, proj, w, h)
+    let p3 = project_3d(v3, view, proj, w, h)
+
+    // Back-face cull in screen space
+    let cross = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x)
+    if cross >= 0 : return
+
+    let q0 = raylib.Vector2.new(p0.x, p0.y)
+    let q1 = raylib.Vector2.new(p1.x, p1.y)
+    let q2 = raylib.Vector2.new(p2.x, p2.y)
+    let q3 = raylib.Vector2.new(p3.x, p3.y)
+
+    img.draw_triangle(q0, q2, q1, color)
+    img.draw_triangle(q0, q3, q2, color)
+    img.draw_line_ex(q0, q2, 2, color)
+    img.draw_line_v(q0, q1, wire)
+    img.draw_line_v(q1, q2, wire)
+    img.draw_line_v(q2, q3, wire)
+    img.draw_line_v(q3, q0, wire)
+}
+
+fn draw_cube_cpu(img: raylib.Image, center: raylib.Vector3, half: f32, yaw: f32, view: raylib.Matrix, proj: raylib.Matrix, w: f32, h: f32, base: raylib.Color) {
+    let corners = Array[raylib.Vector3]{
+        .{ x: -half, y: -half, z: -half }
+        .{ x:  half, y: -half, z: -half }
+        .{ x:  half, y:  half, z: -half }
+        .{ x: -half, y:  half, z: -half }
+        .{ x: -half, y: -half, z:  half }
+        .{ x:  half, y: -half, z:  half }
+        .{ x:  half, y:  half, z:  half }
+        .{ x: -half, y:  half, z:  half }
+    }
+    let world = Array[raylib.Vector3]{}
+    each corners as c {
+        world.append(c.rotate_by_axis_angle(.{ y: 1 }, yaw) + center)
+    }
+
+    let top_col = base.brightness(0.18)
+    let side_a = base
+    let side_b = base.brightness(-0.22)
+    let bot_col = base.brightness(-0.38)
+    let wire = base.brightness(-0.48)
+
+    draw_shaded_quad(img, world[4], world[5], world[6], world[7], view, proj, w, h, side_a, wire)
+    draw_shaded_quad(img, world[1], world[0], world[3], world[2], view, proj, w, h, side_b, wire)
+    draw_shaded_quad(img, world[5], world[1], world[2], world[6], view, proj, w, h, side_b, wire)
+    draw_shaded_quad(img, world[0], world[4], world[7], world[3], view, proj, w, h, side_a, wire)
+    draw_shaded_quad(img, world[7], world[6], world[2], world[3], view, proj, w, h, top_col, wire)
+    draw_shaded_quad(img, world[0], world[1], world[5], world[4], view, proj, w, h, bot_col, wire)
+}
+
+fn gen_hero() {
+    let w: i32 = 800
+    let h: i32 = 420
+    let wf = w.to(f32)
+    let hf = h.to(f32)
+
+    let img = raylib.gen_image_gradient_linear(w, h, 0, raylib.Color.rgb(18, 22, 34), raylib.Color.rgb(12, 14, 21))
+
+    let cam = raylib.Camera3D{
+        position: .{ x: 8.5, y: 6.2, z: 8.5 }
+        target: .{ x: 0, y: 0.9, z: 0 }
+        up: .{ y: 1 }
+        fovy: 42
+    }
+    let view = cam.matrix()
+    let proj = cam.projection_matrix(wf / hf, 0.1, 100.0)
+
+    let g: i32 = -6
+    while g <= 6 {
+        let gf = g.to(f32)
+        let col = g == 0 ? raylib.Color.rgb(66, 82, 120) : raylib.Color.rgb(34, 42, 62)
+        draw_line_3d_cpu(img, .{ x: gf, y: 0, z: -6 }, .{ x: gf, y: 0, z: 6 }, view, proj, wf, hf, col)
+        draw_line_3d_cpu(img, .{ x: -6, y: 0, z: gf }, .{ x: 6, y: 0, z: gf }, view, proj, wf, hf, col)
+        g++
+    }
+
+    let colors = Array[raylib.Color]{
+        raylib.Color.rgb(243, 139, 168),
+        raylib.Color.rgb(250, 179, 135),
+        raylib.Color.rgb(249, 226, 175),
+        raylib.Color.rgb(166, 227, 161),
+        raylib.Color.rgb(137, 180, 250),
+        raylib.Color.rgb(203, 166, 247)
+    }
+
+    let items = Array[CubeItem]{}
+    let center_pos = raylib.Vector3{ x: 0, y: 1.05, z: 0 }
+    items.append(CubeItem{
+        pos: center_pos
+        half: 0.95
+        yaw: 0.35
+        color: raylib.Color.rgb(122, 162, 247)
+        dist: cam.position.distance_sqr(center_pos)
+    })
+
+    each colors as color, i {
+        let angle = 0.55 + i.to(f32) * raylib.PI.to(f32) / 3.0
+        let pos = raylib.Vector3{ x: 3.6, y: 0.75 + (i % 2).to(f32) * 0.45, z: 0 }.rotate_by_axis_angle(.{ y: 1 }, angle)
+        items.append(CubeItem{
+            pos: pos
+            half: 0.62
+            yaw: angle * 0.7
+            color: color
+            dist: cam.position.distance_sqr(pos)
+        })
+    }
+
+    let n = items.length
+    let i: uint = 0
+    while i < n {
+        let j: uint = i + 1
+        while j < n {
+            if items[j].dist > items[i].dist {
+                let tmp = items[i]
+                items[i] = items[j]
+                items[j] = tmp
+            }
+            j++
+        }
+        i++
+    }
+
+    each items as item {
+        let s = item.half * 0.95
+        let sh = raylib.Color.rgb(10, 12, 18)
+        let sp0 = project_3d(.{ x: item.pos.x - s, y: 0.01, z: item.pos.z - s }, view, proj, wf, hf)
+        let sp1 = project_3d(.{ x: item.pos.x + s, y: 0.01, z: item.pos.z - s }, view, proj, wf, hf)
+        let sp2 = project_3d(.{ x: item.pos.x + s, y: 0.01, z: item.pos.z + s }, view, proj, wf, hf)
+        let sp3 = project_3d(.{ x: item.pos.x - s, y: 0.01, z: item.pos.z + s }, view, proj, wf, hf)
+        img.draw_triangle(.{ x: sp0.x, y: sp0.y }, .{ x: sp1.x, y: sp1.y }, .{ x: sp2.x, y: sp2.y }, sh)
+        img.draw_triangle(.{ x: sp0.x, y: sp0.y }, .{ x: sp2.x, y: sp2.y }, .{ x: sp3.x, y: sp3.y }, sh)
+
+        draw_cube_cpu(img, item.pos, item.half, item.yaw, view, proj, wf, hf, item.color)
+    }
+
+    // Top-left HUD (opaque RGB so PNG has solid alpha=255)
+    img.draw_rectangle(20, 18, 256, 54, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: 20, y: 18, width: 256, height: 54 }, 1, BORDER_COL)
+    draw_label(img, "VALK-RAYLIB 6.0", 34, 28, 2, TEXT_MAIN)
+    draw_label(img, "CAMERA3D + 3D SCENE", 34, 52, 1, ACCENT)
+
+    // Bottom-right badge
+    img.draw_rectangle(w - 246, h - 36, 226, 22, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: (w - 246).to(f32), y: (h - 36).to(f32), width: 226, height: 22 }, 1, BORDER_COL)
+    draw_label(img, "RENDERED BY VALK-RAYLIB CPU IMAGE", w - 234, h - 28, 1, TEXT_MUTED)
+
+    img.draw_rectangle_lines(.{ x: 0, y: 0, width: wf, height: hf }, 2, BORDER_COL)
+    assert(raylib.export_image(img, "site/images/preview-hero.png"))
+    img.unload()
+}
+
+fn gen_2d_shapes() {
+    let w: i32 = 800
+    let h: i32 = 340
+    let img = raylib.gen_image_color(w, h, BG_DARK)
+
+    let x: i32 = 0
+    while x < w {
+        img.draw_line(x, 0, x, h, GRID_COL)
+        x += 40
+    }
+    let y: i32 = 0
+    while y < h {
+        img.draw_line(0, y, w, y, GRID_COL)
+        y += 40
+    }
+
+    draw_label(img, "2D DRAWING PRIMITIVES", 28, 22, 2, TEXT_MAIN)
+    draw_label(img, "RECTANGLES, CIRCLES, INTERPOLATED TRIANGLES, AND POLYLINES", 28, 46, 1, TEXT_MUTED)
+
+    // Panel 1: Rectangles
+    img.draw_rectangle(28, 74, 172, 234, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: 28, y: 74, width: 172, height: 234 }, 1, BORDER_COL)
+    img.draw_rectangle(52, 108, 124, 68, ACCENT)
+    img.draw_rectangle_lines(.{ x: 52, y: 192, width: 124, height: 58 }, 3, raylib.Color.rgb(166, 227, 161))
+    draw_label(img, "RECTANGLES", 54, 276, 2, TEXT_MAIN)
+
+    // Panel 2: Circles
+    img.draw_rectangle(218, 74, 172, 234, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: 218, y: 74, width: 172, height: 234 }, 1, BORDER_COL)
+    img.draw_circle(304, 174, 54, raylib.Color.rgb(243, 139, 168))
+    img.draw_circle(304, 174, 32, BG_PANEL)
+    img.draw_circle_lines(304, 174, 66, raylib.Color.rgb(249, 226, 175))
+    draw_label(img, "CIRCLES", 262, 276, 2, TEXT_MAIN)
+
+    // Panel 3: Interpolated Triangle
+    img.draw_rectangle(408, 74, 172, 234, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: 408, y: 74, width: 172, height: 234 }, 1, BORDER_COL)
+    img.draw_triangle_ex(
+        .{ x: 494, y: 108 },
+        .{ x: 432, y: 242 },
+        .{ x: 556, y: 242 },
+        raylib.Color.rgb(137, 180, 250),
+        raylib.Color.rgb(243, 139, 168),
+        raylib.Color.rgb(166, 227, 161)
+    )
+    img.draw_triangle_lines(.{ x: 494, y: 108 }, .{ x: 432, y: 242 }, .{ x: 556, y: 242 }, TEXT_MAIN)
+    draw_label(img, "TRIANGLES", 440, 276, 2, TEXT_MAIN)
+
+    // Panel 4: Polylines
+    img.draw_rectangle(598, 74, 174, 234, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: 598, y: 74, width: 174, height: 234 }, 1, BORDER_COL)
+    let pts = Array[raylib.Vector2]{
+        .{ x: 620, y: 230 }
+        .{ x: 652, y: 150 }
+        .{ x: 686, y: 205 }
+        .{ x: 718, y: 120 }
+        .{ x: 750, y: 170 }
+    }
+    let idx: uint = 0
+    while idx + 1 < pts.length {
+        img.draw_line_ex(pts[idx], pts[idx + 1], 4, raylib.Color.rgb(203, 166, 247))
+        idx++
+    }
+    each pts as pt {
+        img.draw_circle(pt.x.to(i32), pt.y.to(i32), 6, raylib.Color.rgb(249, 226, 175))
+    }
+    draw_label(img, "POLYLINES", 632, 276, 2, TEXT_MAIN)
+
+    img.draw_rectangle_lines(.{ x: 0, y: 0, width: w.to(f32), height: h.to(f32) }, 2, BORDER_COL)
+    assert(raylib.export_image(img, "site/images/tutorial-2d-shapes.png"))
+    img.unload()
+}
+
+fn gen_camera2d() {
+    let w: i32 = 800
+    let h: i32 = 340
+    let img = raylib.gen_image_color(w, h, BG_DARK)
+
+    // Camera2D viewport fill first (opaque dark-blue highlight so PNG stays alpha=255)
+    let cam_rec = raylib.Rectangle{ x: 224, y: 74, width: 384, height: 224 }
+    img.draw_rectangle_rec(cam_rec, raylib.Color.rgb(22, 30, 48))
+
+    // World tile grid (brighter inside viewport)
+    let x: i32 = 0
+    while x < w {
+        img.draw_line(x, 0, x, h, GRID_COL)
+        if x >= 224 && x <= 608 {
+            img.draw_line(x, 74, x, 298, raylib.Color.rgb(38, 52, 82))
+        }
+        x += 32
+    }
+    let y: i32 = 0
+    while y < h {
+        img.draw_line(0, y, w, y, GRID_COL)
+        if y >= 74 && y <= 298 {
+            img.draw_line(224, y, 608, y, raylib.Color.rgb(38, 52, 82))
+        }
+        y += 32
+    }
+
+    // World platforms
+    img.draw_rectangle(96, 192, 160, 28, raylib.Color.rgb(54, 66, 94))
+    img.draw_rectangle(320, 224, 192, 28, raylib.Color.rgb(66, 82, 120))
+    img.draw_rectangle(576, 160, 128, 28, raylib.Color.rgb(54, 66, 94))
+    img.draw_rectangle(256, 128, 96, 24, raylib.Color.rgb(74, 92, 134))
+
+    // Camera2D viewport border & label
+    img.draw_rectangle_lines(cam_rec, 2, ACCENT)
+    draw_label(img, "CAMERA2D.VISIBLE_BOUNDS()", 238, 86, 1, ACCENT)
+
+    // Smooth follow vector
+    let target = raylib.Vector2.new(416, 184)
+    let player = raylib.Vector2.new(484, 154)
+    img.draw_line_ex(target, player, 2, raylib.Color.rgb(249, 226, 175))
+
+    // Crosshair
+    img.draw_line(404, 184, 428, 184, raylib.Color.rgb(249, 226, 175))
+    img.draw_line(416, 172, 416, 196, raylib.Color.rgb(249, 226, 175))
+    draw_label(img, "CAMERA.TARGET", 358, 204, 1, raylib.Color.rgb(249, 226, 175))
+
+    // Player
+    img.draw_circle(player.x.to(i32), player.y.to(i32), 14, raylib.Color.rgb(166, 227, 161))
+    img.draw_circle_lines(player.x.to(i32), player.y.to(i32), 19, raylib.Color.rgb(166, 227, 161))
+    draw_label(img, "PLAYER", 510, 150, 1, raylib.Color.rgb(166, 227, 161))
+
+    // HUD box (opaque)
+    img.draw_rectangle(20, 18, 280, 44, BG_PANEL)
+    img.draw_rectangle_lines(.{ x: 20, y: 18, width: 280, height: 44 }, 1, BORDER_COL)
+    draw_label(img, "CAMERA2D: FOLLOW + ZOOM_AT", 32, 27, 1, TEXT_MAIN)
+    draw_label(img, "SCREEN_TO_WORLD / WORLD_TO_SCREEN", 32, 44, 1, TEXT_MUTED)
+
+    img.draw_rectangle_lines(.{ x: 0, y: 0, width: w.to(f32), height: h.to(f32) }, 2, BORDER_COL)
+    assert(raylib.export_image(img, "site/images/tutorial-camera2d.png"))
+    img.unload()
+}
+
+fn gen_procedural_images() {
+    let w: i32 = 800
+    let h: i32 = 300
+    let img = raylib.gen_image_color(w, h, BG_DARK)
+
+    draw_label(img, "PROCEDURAL CPU IMAGES", 24, 20, 2, TEXT_MAIN)
+    draw_label(img, "GENERATED HEADLESSLY WITH RAYLIB.GEN_IMAGE_* + IMAGE.DRAW()", 24, 44, 1, TEXT_MUTED)
+
+    let tile_w: i32 = 172
+    let tile_h: i32 = 172
+
+    let grad = raylib.gen_image_gradient_linear(tile_w, tile_h, 45, raylib.Color.rgb(122, 162, 247), raylib.Color.rgb(203, 166, 247))
+
+    let chk = raylib.gen_image_checked(tile_w, tile_h, 24, 24, raylib.Color.rgb(42, 50, 72), raylib.Color.rgb(22, 26, 36))
+    chk.draw_circle(tile_w / 2, tile_h / 2, 44, raylib.Color.rgb(243, 139, 168))
+
+    let noise = raylib.gen_image_perlin_noise(tile_w, tile_h, 12, 24, 4.0)
+    noise.color_tint(raylib.Color.rgb(137, 180, 250))
+
+    let cell = raylib.gen_image_cellular(tile_w, tile_h, 36)
+    cell.color_tint(raylib.Color.rgb(166, 227, 161))
+
+    let src_rec = raylib.Rectangle{ x: 0, y: 0, width: tile_w.to(f32), height: tile_h.to(f32) }
+    let labels = Array[String]{ "GRADIENT_LINEAR", "CHECKED + DRAW", "PERLIN_NOISE", "CELLULAR" }
+    let tiles = Array[raylib.Image]{ grad, chk, noise, cell }
+
+    each tiles as tile, i {
+        let px = 24 + i.to(i32) * 193
+        let py: i32 = 72
+        img.draw(tile, src_rec, .{ x: px.to(f32), y: py.to(f32), width: tile_w.to(f32), height: tile_h.to(f32) }, raylib.WHITE)
+        img.draw_rectangle_lines(.{ x: px.to(f32), y: py.to(f32), width: tile_w.to(f32), height: tile_h.to(f32) }, 1, BORDER_COL)
+        draw_label(img, labels[i], px + 2, py + tile_h + 14, 1, TEXT_MAIN)
+    }
+
+    img.draw_rectangle_lines(.{ x: 0, y: 0, width: w.to(f32), height: h.to(f32) }, 2, BORDER_COL)
+    assert(raylib.export_image(img, "site/images/gallery-images.png"))
+    grad.unload()
+    chk.unload()
+    noise.unload()
+    cell.unload()
+    img.unload()
+}
+
+fn main() {
+    raylib.set_trace_log_level(.warning)
+    gen_hero()
+    gen_2d_shapes()
+    gen_camera2d()
+    gen_procedural_images()
+    println("Generated 4 PNG images in site/images/")
+}

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>valk-raylib — Documentation &amp; Examples</title>
+  <meta name="description" content="Complete raylib 6.0 bindings for Valk with a step-by-step guide, API showcase, and zero-copy helpers." />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <button class="menu-toggle" aria-label="Toggle sidebar">☰</button>
+        <a href="index.html" class="brand">
+          <span class="brand-mark">3D</span>
+          <span>valk-raylib</span>
+          <span class="brand-ver">raylib 6.0</span>
+        </a>
+      </div>
+      <nav class="topbar-nav">
+        <a href="index.html" class="active">Overview</a>
+        <a href="tutorial.html">Tutorial</a>
+        <a href="gallery.html">Examples</a>
+        <a href="https://github.com/0xlorenz/valk-raylib" class="hide-xs" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <div class="nav-group-title">Start Here</div>
+        <a href="index.html" class="active">Overview &amp; Install</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Step-by-Step Guide</div>
+        <a href="tutorial.html#setup"><span class="step-n">0</span> Setup &amp; Requirements</a>
+        <a href="tutorial.html#step-1"><span class="step-n">1</span> Window &amp; Main Loop</a>
+        <a href="tutorial.html#step-2"><span class="step-n">2</span> 2D Drawing &amp; Shapes</a>
+        <a href="tutorial.html#step-3"><span class="step-n">3</span> Input &amp; Camera2D</a>
+        <a href="tutorial.html#step-4"><span class="step-n">4</span> Textures, Text &amp; Audio</a>
+        <a href="tutorial.html#step-5"><span class="step-n">5</span> 3D Camera &amp; Meshes</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">API &amp; Examples Showcase</div>
+        <a href="gallery.html#drawing-2d">2D Drawing &amp; Scoped Modes</a>
+        <a href="gallery.html#input">Keyboard, Mouse &amp; Gamepad</a>
+        <a href="gallery.html#cameras">Camera2D &amp; Camera3D</a>
+        <a href="gallery.html#textures-images">Textures &amp; CPU Images</a>
+        <a href="gallery.html#audio">Audio &amp; Streaming</a>
+        <a href="gallery.html#shaders">Shaders &amp; Materials</a>
+        <a href="gallery.html#meshes">Meshes &amp; Models</a>
+        <a href="gallery.html#zero-copy">Ergonomic vs. Zero-Copy</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Reference</div>
+        <a href="https://github.com/0xlorenz/valk-raylib/blob/main/docs/api.md" target="_blank" rel="noopener">API Reference ↗</a>
+        <a href="https://github.com/0xlorenz/valk-raylib" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="prose">
+        <div class="doc-head">
+          <div class="doc-kicker">GETTING STARTED</div>
+          <h1>valk-raylib</h1>
+          <p>
+            Complete <strong>raylib 6.0</strong> bindings for Valk: windows, input, 2D &amp; 3D drawing,
+            textures, fonts, models, shaders, audio, math &amp; easing, plus safe ergonomic and zero-copy helpers.
+          </p>
+          <div class="btn-row">
+            <a href="tutorial.html" class="btn btn-primary">Start the Step-by-Step Guide &rarr;</a>
+            <a href="gallery.html" class="btn btn-secondary">Browse API Showcase</a>
+          </div>
+        </div>
+
+        <section class="doc-section">
+          <div class="section-heading">
+            <h2>1. Requirements &amp; Install</h2>
+          </div>
+          <p>
+            Requires Valk <code>0.12.0</code> or newer and <strong>raylib 6.0</strong> installed on your system
+            (pre-built packages are on the <a href="https://github.com/raysan5/raylib/releases/tag/6.0" target="_blank" rel="noopener">raylib 6.0 GitHub release</a>).
+          </p>
+
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Platform</th>
+                <th>How to install raylib 6.0</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Arch Linux</td>
+                <td><code>pacman -S raylib</code></td>
+              </tr>
+              <tr>
+                <td>macOS</td>
+                <td><code>brew install raylib</code></td>
+              </tr>
+              <tr>
+                <td>Windows</td>
+                <td>Link <code>raylibdll.lib</code> via <code>-L</code> and place <code>raylib.dll</code> beside the executable</td>
+              </tr>
+              <tr>
+                <td>Other Linux</td>
+                <td>Extract <code>raylib-6.0_linux_amd64.tar.gz</code> and pass <code>-L &lt;dir&gt;/lib</code></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <p>Add <code>valk-raylib</code> to your Valk project with <code>vman</code>:</p>
+
+          <div class="cmd-row">
+            <span class="cmd-text"><span class="prompt">$</span>vman install github.com/0xlorenz/valk-raylib</span>
+            <button type="button" class="copy-btn" data-copy="vman install github.com/0xlorenz/valk-raylib">Copy</button>
+          </div>
+
+          <figure class="term-figure">
+            <div class="term-frame">
+              <img src="images/preview-hero.png" alt="3D orbiting cubes and ground grid rendered headlessly via valk-raylib Camera3D math and CPU Image APIs" />
+            </div>
+            <figcaption class="term-caption">
+              <span>Headless CPU preview rendered directly by <code>valk-raylib</code> (<code>Camera3D</code> + <code>Image</code> APIs).</span>
+              <span>Click image to zoom</span>
+            </figcaption>
+          </figure>
+        </section>
+
+        <section class="doc-section">
+          <div class="section-heading">
+            <h2>2. Read in Order</h2>
+          </div>
+          <p>Follow the guide from a blank window to 3D meshes, then use the showcase and API reference as a lookup:</p>
+
+          <div class="path-list">
+            <a href="tutorial.html" class="path-item">
+              <div>
+                <h3>Part 1 — Step-by-Step Guide</h3>
+                <p>Six focused steps: Setup &amp; Requirements, Opening a Window, 2D Shapes, Input &amp; Camera2D, Textures/Text/Audio, and 3D Camera &amp; Meshes.</p>
+              </div>
+              <span class="path-arrow">&rarr;</span>
+            </a>
+
+            <a href="gallery.html" class="path-item">
+              <div>
+                <h3>Part 2 — API &amp; Examples Showcase</h3>
+                <p>Copyable recipes for 2D scoped rendering, input, 2D/3D cameras, CPU images &amp; textures, audio streaming, shaders, meshes, and zero-copy helpers.</p>
+              </div>
+              <span class="path-arrow">&rarr;</span>
+            </a>
+
+            <a href="https://github.com/0xlorenz/valk-raylib/blob/main/docs/api.md" class="path-item" target="_blank" rel="noopener">
+              <div>
+                <h3>Part 3 — Full API Reference</h3>
+                <p>Auto-generated signatures and doc comments for every bound raylib 6.0 function, struct, enum, and Valk helper.</p>
+              </div>
+              <span class="path-arrow">↗</span>
+            </a>
+          </div>
+        </section>
+
+        <section class="doc-section">
+          <div class="section-heading">
+            <h2>3. First Window</h2>
+          </div>
+          <p>
+            Open a window, run a 60 FPS frame loop with <code>raylib.drawing(...)</code>, and close cleanly via <code>defer raylib.close_window()</code>:
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>main.valk</span>
+              <button type="button" class="copy-btn">Copy</button>
+            </div>
+            <pre><code class="lang-valk">use raylib
+
+fn main() {
+    raylib.init_window(800, 450, "Hello, raylib")
+    defer raylib.close_window()
+    raylib.set_target_fps(60)
+
+    while !raylib.window_should_close() {
+        raylib.drawing(fn() {
+            raylib.clear_background(raylib.RAYWHITE)
+            raylib.draw_text("Hello from Valk + raylib!", 24, 24, 24, raylib.DARKGRAY)
+            raylib.draw_fps(24, 60)
+        })
+    }
+}</code></pre>
+          </div>
+
+          <div class="note">
+            <strong>Custom library path:</strong> If raylib is extracted locally instead of installed system-wide, build with
+            <code>valk build . -L ~/raylib-6.0_linux_amd64/lib -o game</code> and run with
+            <code>LD_LIBRARY_PATH=~/raylib-6.0_linux_amd64/lib ./game</code>.
+          </div>
+
+          <div class="page-pager">
+            <a href="tutorial.html" class="pager-link next">
+              <span class="pager-dir">Next &rarr;</span>
+              <span class="pager-title">Step-by-Step Guide</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

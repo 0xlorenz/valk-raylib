@@ -24,5 +24,11 @@ example:
 docs:
 	$(vc) doc . -o docs/api.md --markdown --no-private
 	$(vc) doc . -o docs/api-full.md --markdown --no-private --full
+site-images:
+	@mkdir -p debug site/images
+	$(vc) build ./tools/site_gen -o ./debug/site_gen $(LINK)
+	$(RUN) ./debug/site_gen
+site-serve:
+	python3 -m http.server 8000 --directory site
 
-.PHONY: test test-window generate lint example docs
+.PHONY: test test-window generate lint example docs site-images site-serve
